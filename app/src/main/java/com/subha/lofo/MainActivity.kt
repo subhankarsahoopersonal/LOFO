@@ -26,6 +26,7 @@ import androidx.navigation.compose.rememberNavController
 import com.subha.lofo.presentation.auth.EmailScreen
 import com.subha.lofo.presentation.auth.OtpScreen
 import com.subha.lofo.presentation.auth.ProfileSetupScreen
+import com.subha.lofo.presentation.feed.HomeScreen
 import com.subha.lofo.presentation.theme.LOFOTheme
 import com.subha.lofo.presentation.theme.PlusJakartaSans
 import kotlinx.coroutines.delay
@@ -41,7 +42,7 @@ class MainActivity : ComponentActivity() {
                 // We define global slide animations here so ALL screens transition exactly the same way
                 NavHost(
                     navController = navController,
-                    startDestination = "splash",
+                    startDestination = "home",
                     enterTransition = {
                         slideIntoContainer(
                             towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
@@ -99,11 +100,9 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // FIX: This prevents the app from crashing when you click "Continue"
-                    composable("home") {
-                        Box(modifier = Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
-                            Text("Home Feed Placeholder")
-                        }
+                    // ADD THIS BLOCK
+                    composable(route = "home") {
+                        HomeScreen()
                     }
                 }
             }

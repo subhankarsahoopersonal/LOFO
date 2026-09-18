@@ -1,0 +1,334 @@
+package com.subha.lofo.presentation.feed
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+// --- Custom Color Palette from Mockup ---
+val AppBeige = Color(0xFFF6EFE6)
+val TextDark = Color(0xFF1E1E1E)
+val TextGray = Color(0xFF6E6E6E)
+val PrimaryBlue = Color(0xFF385EFA)
+val SearchBg = Color(0xFFFFFFFF)
+val DividerColor = Color(0xFFE5DCD0)
+
+// Tag Colors
+val TagPurpleBg = Color(0xFFE9E4FE)
+val TagPurpleText = Color(0xFF7A59E3)
+val TagGreenBg = Color(0xFFDFF5E8)
+val TagGreenText = Color(0xFF2EA667)
+val TagOrangeBg = Color(0xFFFCE6D5)
+val TagOrangeText = Color(0xFFD97245)
+val TagBlueBg = Color(0xFFDFEAFF)
+val TagBlueText = Color(0xFF4980F0)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen() {
+    Scaffold(
+        containerColor = AppBeige,
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { },
+                containerColor = PrimaryBlue,
+                contentColor = Color.White,
+                shape = CircleShape,
+                modifier = Modifier.size(64.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Add", modifier = Modifier.size(32.dp))
+            }
+        }
+    ) { paddingValues ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
+        ) {
+            item { TopHeader() }
+            item { SearchBarSection() }
+            item { CategoryChips() }
+
+            // Post 1
+            item {
+                PostItem(
+                    name = "Aarav Sharma", branchTime = "CSE • 3h ago",
+                    category = "Academic Help", tagBg = TagPurpleBg, tagText = TagPurpleText,
+                    title = "Can anyone share notes for DSA Unit 2?",
+                    desc = "Would be really helpful! Thanks in advance 🙏",
+                    likes = "12", comments = "4",
+                    contentLayout = { DoubleImageMockup() }
+                )
+            }
+
+            // Post 2
+            item {
+                PostItem(
+                    name = "Riya Verma", branchTime = "ECE • 1d ago",
+                    category = "Lost & Found", tagBg = TagGreenBg, tagText = TagGreenText,
+                    title = "", desc = "", // Handled inside custom layout
+                    likes = "8", comments = "3",
+                    contentLayout = { SideImageMockup() }
+                )
+            }
+
+            // Post 3
+            item {
+                PostItem(
+                    name = "Karan Mehta", branchTime = "Mechanical • 2d ago",
+                    category = "Teammate", tagBg = TagOrangeBg, tagText = TagOrangeText,
+                    title = "Looking for teammates for Hackathon 2026",
+                    desc = "Ideally 2-3 members. Open to all branches!",
+                    likes = "15", comments = "6"
+                )
+            }
+
+            // Post 4
+            item {
+                PostItem(
+                    name = "Sneha Patil", branchTime = "BBA • 2d ago",
+                    category = "General", tagBg = TagBlueBg, tagText = TagBlueText,
+                    title = "Campus fest registrations are live! \uD83C\uDF89",
+                    desc = "Don't miss out. Register now and be part of the biggest event!",
+                    likes = "24", comments = "5"
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun TopHeader() {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(style = SpanStyle(color = TextDark)) { append("LO") }
+                    withStyle(style = SpanStyle(color = PrimaryBlue)) { append("F") }
+                    withStyle(style = SpanStyle(color = TextDark)) { append("O") }
+                },
+                fontSize = 28.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = (-1).sp
+            )
+            Text(
+                text = "A student community for a stronger campus",
+                color = TextGray,
+                fontSize = 14.sp,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .background(PrimaryBlue, CircleShape)
+                        .align(Alignment.TopEnd)
+                )
+            }
+            Spacer(modifier = Modifier.width(16.dp))
+            Box(
+                modifier = Modifier.size(40.dp).background(Color.Gray, CircleShape)
+            )
+        }
+    }
+}
+
+@Composable
+fun SearchBarSection() {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 20.dp)
+            .height(52.dp)
+            .background(SearchBg, RoundedCornerShape(26.dp))
+            .padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(Icons.Outlined.Search, contentDescription = "Search", tint = TextDark)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = "Search posts, people, topics...",
+            color = TextGray,
+            fontSize = 15.sp,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(Icons.Outlined.Tune, contentDescription = "Filter", tint = TextDark)
+    }
+}
+
+@Composable
+fun CategoryChips() {
+    LazyRow(
+        contentPadding = PaddingValues(horizontal = 20.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(bottom = 24.dp)
+    ) {
+        item { Chip(text = "All", icon = null, isSelected = true) }
+        item { Chip(text = "Academic Help", icon = Icons.Outlined.School, isSelected = false) }
+        item { Chip(text = "Lost & Found", icon = Icons.Outlined.LocalMall, isSelected = false) }
+        item { Chip(text = "Teammate", icon = Icons.Outlined.Group, isSelected = false) }
+        item { Chip(text = "General", icon = Icons.Outlined.GridView, isSelected = false) }
+    }
+}
+
+@Composable
+fun Chip(text: String, icon: ImageVector?, isSelected: Boolean) {
+    Row(
+        modifier = Modifier
+            .background(
+                color = if (isSelected) PrimaryBlue else Color.Transparent,
+                shape = RoundedCornerShape(20.dp)
+            )
+            .border(
+                width = 1.dp,
+                color = if (isSelected) Color.Transparent else DividerColor,
+                shape = RoundedCornerShape(20.dp)
+            )
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = TextDark,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+        }
+        Text(
+            text = text,
+            color = if (isSelected) Color.White else TextDark,
+            fontSize = 14.sp,
+            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+fun PostItem(
+    name: String, branchTime: String,
+    category: String, tagBg: Color, tagText: Color,
+    title: String, desc: String,
+    likes: String, comments: String,
+    contentLayout: @Composable (() -> Unit)? = null
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        // Header
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.size(44.dp).background(Color.Gray, CircleShape))
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                Text(text = branchTime, fontSize = 13.sp, color = TextGray)
+            }
+            Box(
+                modifier = Modifier.background(tagBg, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                Text(text = category, color = tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Icon(Icons.Outlined.MoreHoriz, contentDescription = "More", tint = TextDark)
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Body Content
+        if (contentLayout != null) {
+            contentLayout()
+        } else {
+            if (title.isNotEmpty()) {
+                Text(text = title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                Spacer(modifier = Modifier.height(4.dp))
+            }
+            if (desc.isNotEmpty()) {
+                Text(text = desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Footer Actions
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.FavoriteBorder, contentDescription = "Like", tint = TextDark, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = likes, color = TextDark, fontSize = 15.sp)
+            }
+            Spacer(modifier = Modifier.width(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = comments, color = TextDark, fontSize = 15.sp)
+            }
+            Spacer(modifier = Modifier.width(24.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = "Share", color = TextDark, fontSize = 15.sp)
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmark", tint = TextDark, modifier = Modifier.size(24.dp))
+        }
+    }
+
+    // Thin divider between posts
+    Spacer(modifier = Modifier.height(12.dp))
+    HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
+}
+
+// Custom Layout for Post 1 (DSA Notes)
+@Composable
+fun DoubleImageMockup() {
+    Column {
+        Text("Can anyone share notes for DSA Unit 2?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+        Spacer(modifier = Modifier.height(4.dp))
+        Text("Would be really helpful! Thanks in advance 🙏", fontSize = 15.sp, color = TextDark)
+        Spacer(modifier = Modifier.height(12.dp))
+        Row(modifier = Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Color.LightGray))
+            Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Color.LightGray))
+        }
+    }
+}
+
+// Custom Layout for Post 2 (AirPods)
+@Composable
+fun SideImageMockup() {
+    Row(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.size(80.dp).clip(RoundedCornerShape(12.dp)).background(Color.LightGray))
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text("Lost my AirPods near the library!", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+            Spacer(modifier = Modifier.height(4.dp))
+            Text("If anyone finds it, please DM me. It has a small black cover. Thanks! 😊", fontSize = 15.sp, color = TextDark, lineHeight = 20.sp)
+        }
+    }
+}
