@@ -124,7 +124,8 @@ fun TopHeader() {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column {
+        // Fix: Added weight(1f) and end padding so it yields space to the icons
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
             Text(
                 text = buildAnnotatedString {
                     withStyle(style = SpanStyle(color = TextDark)) { append("LO") }
@@ -139,7 +140,10 @@ fun TopHeader() {
                 text = "A student community for a stronger campus",
                 color = TextGray,
                 fontSize = 14.sp,
-                modifier = Modifier.padding(top = 4.dp)
+                modifier = Modifier.padding(top = 4.dp),
+                // Fix: Allows text to wrap to a second line on smaller screens
+                maxLines = 2,
+                lineHeight = 18.sp
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
