@@ -20,12 +20,15 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.subha.lofo.presentation.auth.EmailScreen
 import com.subha.lofo.presentation.auth.OtpScreen
 import com.subha.lofo.presentation.auth.ProfileSetupScreen
+import com.subha.lofo.presentation.create_post.CreatePostScreen
+import com.subha.lofo.presentation.create_post.CreatePostViewModel
 import com.subha.lofo.presentation.feed.HomeScreen
 import com.subha.lofo.presentation.theme.LOFOTheme
 import com.subha.lofo.presentation.theme.PlusJakartaSans
@@ -42,6 +45,7 @@ class MainActivity : ComponentActivity() {
                 // We define global slide animations here so ALL screens transition exactly the same way
                 NavHost(
                     navController = navController,
+                    // TEMPORARILY CHANGED: Set to "create_post" so you can test it instantly
                     startDestination = "home",
                     enterTransition = {
                         slideIntoContainer(
@@ -83,7 +87,6 @@ class MainActivity : ComponentActivity() {
                             email = userEmail,
                             onBackClick = { navController.popBackStack() },
                             onVerifyClick = { code ->
-                                // FIX: Simple navigate. No popUpTo! This ensures the back stack exists for the Back button.
                                 navController.navigate("profile_setup")
                             }
                         )
@@ -95,9 +98,7 @@ class MainActivity : ComponentActivity() {
                                 navController.popBackStack()
                             },
                             onContinueClick = {
-                                // This tells the app to slide over to the HomeScreen
                                 navController.navigate("home") {
-                                    // This clears the setup screen so the user can't hit 'back' to return to it
                                     popUpTo("profile_setup") {
                                         inclusive = true
                                     }
@@ -106,9 +107,26 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // ADD THIS BLOCK
                     composable(route = "home") {
-                        HomeScreen()
+                        HomeScreen(
+                            onNavigateToCreatePost = {
+                                navController.navigate("create_post")
+                            }
+                        )
+                    }
+
+                    // NEW BLOCK: Create Post Screen Route
+                    composable(route = "create_post") {
+                        val viewModel: CreatePostViewModel = viewModel()
+                        CreatePostScreen(
+                            viewModel = viewModel,
+                            onNavigateBack = {
+                                // When publish/back is clicked, return to home
+                                navController.navigate("home") {
+                                    popUpTo("create_post") { inclusive = true }
+                                }
+                            }
+                        )
                     }
                 }
             }

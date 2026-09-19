@@ -53,7 +53,9 @@ val TagBlueText = Color(0xFF4980F0)
 @Composable
 fun HomeScreen(
     // Inject the ViewModel here
-    viewModel: HomeViewModel = viewModel()
+    viewModel: HomeViewModel = viewModel(),
+    // Added navigation callback
+    onNavigateToCreatePost: () -> Unit
 ) {
     // Collect the live data from Supabase
     val posts by viewModel.posts.collectAsState()
@@ -63,7 +65,7 @@ fun HomeScreen(
         containerColor = AppBeige,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { /* TODO: Navigate to Create Post Screen */ },
+                onClick = onNavigateToCreatePost, // Wired up the navigation here
                 containerColor = PrimaryBlue,
                 contentColor = Color.White,
                 shape = CircleShape,
