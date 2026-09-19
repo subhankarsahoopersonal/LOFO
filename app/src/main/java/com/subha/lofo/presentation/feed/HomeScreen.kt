@@ -5,6 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -12,17 +13,23 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+
+// Domain Models
+import com.subha.lofo.domain.model.Post
 
 // --- Custom Color Palette from Mockup ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -44,12 +51,19 @@ val TagBlueText = Color(0xFF4980F0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen() {
+fun HomeScreen(
+    // Inject the ViewModel here
+    viewModel: HomeViewModel = viewModel()
+) {
+    // Collect the live data from Supabase
+    val posts by viewModel.posts.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
+
     Scaffold(
         containerColor = AppBeige,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { },
+                onClick = { /* TODO: Navigate to Create Post Screen */ },
                 containerColor = PrimaryBlue,
                 contentColor = Color.White,
                 shape = CircleShape,
@@ -65,53 +79,69 @@ fun HomeScreen() {
                 .padding(paddingValues),
             contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
         ) {
+            // Static Headers
             item { TopHeader() }
             item { SearchBarSection() }
             item { CategoryChips() }
 
-            // Post 1
-            item {
-                PostItem(
-                    name = "Aarav Sharma", branchTime = "CSE • 3h ago",
-                    category = "Academic Help", tagBg = TagPurpleBg, tagText = TagPurpleText,
-                    title = "Can anyone share notes for DSA Unit 2?",
-                    desc = "Would be really helpful! Thanks in advance 🙏",
-                    likes = "12", comments = "4",
-                    contentLayout = { DoubleImageMockup() }
-                )
-            }
+            // Handle Dynamic States (Loading, Empty, and Feed)
+            if (isLoading) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator(color = PrimaryBlue)
+                    }
+                }
+            } else if (posts.isEmpty()) {
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "No posts yet. Be the first to ask!",
+                            color = TextGray,
+                            fontSize = 15.sp
+                        )
+                    }
+                }
+            } else {
+                // Populate the feed with real data from Supabase
+                items(items = posts) { post ->
 
-            // Post 2
-            item {
-                PostItem(
-                    name = "Riya Verma", branchTime = "ECE • 1d ago",
-                    category = "Lost & Found", tagBg = TagGreenBg, tagText = TagGreenText,
-                    title = "", desc = "", // Handled inside custom layout
-                    likes = "8", comments = "3",
-                    contentLayout = { SideImageMockup() }
-                )
-            }
+                    // Dynamically assign tag colors based on category
+                    val tagBgColor = when (post.category) {
+                        "Academic Help" -> TagPurpleBg
+                        "Lost & Found" -> TagGreenBg
+                        "Teammate" -> TagOrangeBg
+                        else -> TagBlueBg
+                    }
+                    val tagTextColor = when (post.category) {
+                        "Academic Help" -> TagPurpleText
+                        "Lost & Found" -> TagGreenText
+                        "Teammate" -> TagOrangeText
+                        else -> TagBlueText
+                    }
 
-            // Post 3
-            item {
-                PostItem(
-                    name = "Karan Mehta", branchTime = "Mechanical • 2d ago",
-                    category = "Teammate", tagBg = TagOrangeBg, tagText = TagOrangeText,
-                    title = "Looking for teammates for Hackathon 2026",
-                    desc = "Ideally 2-3 members. Open to all branches!",
-                    likes = "15", comments = "6"
-                )
-            }
-
-            // Post 4
-            item {
-                PostItem(
-                    name = "Sneha Patil", branchTime = "BBA • 2d ago",
-                    category = "General", tagBg = TagBlueBg, tagText = TagBlueText,
-                    title = "Campus fest registrations are live! \uD83C\uDF89",
-                    desc = "Don't miss out. Register now and be part of the biggest event!",
-                    likes = "24", comments = "5"
-                )
+                    PostItem(
+                        // Null-safety fallback just in case the profile relational join is delayed
+                        name = post.author?.fullName ?: "Anonymous",
+                        branchTime = "Student • Just now",
+                        category = post.category,
+                        tagBg = tagBgColor,
+                        tagText = tagTextColor,
+                        title = post.title,
+                        desc = post.description,
+                        likes = "0", // Defaulting to 0 for MVP
+                        comments = "0"
+                    )
+                }
             }
         }
     }
@@ -120,12 +150,15 @@ fun HomeScreen() {
 @Composable
 fun TopHeader() {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Fix: Added weight(1f) and end padding so it yields space to the icons
-        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
+        Column(modifier = Modifier
+            .weight(1f)
+            .padding(end = 16.dp)) {
             Text(
                 text = buildAnnotatedString {
                     withStyle(style = SpanStyle(color = TextDark)) { append("LO") }
@@ -141,7 +174,6 @@ fun TopHeader() {
                 color = TextGray,
                 fontSize = 14.sp,
                 modifier = Modifier.padding(top = 4.dp),
-                // Fix: Allows text to wrap to a second line on smaller screens
                 maxLines = 2,
                 lineHeight = 18.sp
             )
@@ -158,7 +190,9 @@ fun TopHeader() {
             }
             Spacer(modifier = Modifier.width(16.dp))
             Box(
-                modifier = Modifier.size(40.dp).background(Color.Gray, CircleShape)
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(Color.Gray, CircleShape)
             )
         }
     }
@@ -244,17 +278,23 @@ fun PostItem(
     likes: String, comments: String,
     contentLayout: @Composable (() -> Unit)? = null
 ) {
-    Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+    Column(modifier = Modifier
+        .fillMaxWidth()
+        .padding(horizontal = 20.dp, vertical = 12.dp)) {
         // Header
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Box(modifier = Modifier.size(44.dp).background(Color.Gray, CircleShape))
+            Box(modifier = Modifier
+                .size(44.dp)
+                .background(Color.Gray, CircleShape))
             Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(text = name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
                 Text(text = branchTime, fontSize = 13.sp, color = TextGray)
             }
             Box(
-                modifier = Modifier.background(tagBg, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)
+                modifier = Modifier
+                    .background(tagBg, RoundedCornerShape(12.dp))
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(text = category, color = tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
@@ -316,9 +356,19 @@ fun DoubleImageMockup() {
         Spacer(modifier = Modifier.height(4.dp))
         Text("Would be really helpful! Thanks in advance 🙏", fontSize = 15.sp, color = TextDark)
         Spacer(modifier = Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Color.LightGray))
-            Box(modifier = Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(12.dp)).background(Color.LightGray))
+        Row(modifier = Modifier
+            .fillMaxWidth()
+            .height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.LightGray))
+            Box(modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Color.LightGray))
         }
     }
 }
@@ -327,7 +377,10 @@ fun DoubleImageMockup() {
 @Composable
 fun SideImageMockup() {
     Row(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier.size(80.dp).clip(RoundedCornerShape(12.dp)).background(Color.LightGray))
+        Box(modifier = Modifier
+            .size(80.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color.LightGray))
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text("Lost my AirPods near the library!", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)

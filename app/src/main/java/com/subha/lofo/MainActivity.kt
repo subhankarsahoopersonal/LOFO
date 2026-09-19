@@ -89,12 +89,18 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    composable("profile_setup") {
+                    composable(route = "profile_setup") {
                         ProfileSetupScreen(
-                            onBackClick = { navController.popBackStack() },
+                            onBackClick = {
+                                navController.popBackStack()
+                            },
                             onContinueClick = {
+                                // This tells the app to slide over to the HomeScreen
                                 navController.navigate("home") {
-                                    popUpTo("profile_setup") { inclusive = true }
+                                    // This clears the setup screen so the user can't hit 'back' to return to it
+                                    popUpTo("profile_setup") {
+                                        inclusive = true
+                                    }
                                 }
                             }
                         )

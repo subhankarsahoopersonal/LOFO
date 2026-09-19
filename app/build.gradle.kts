@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.compose.compiler)
+    id("org.jetbrains.kotlin.plugin.serialization") version "1.9.22" // Match this to your current Kotlin version
 }
 
 android {
@@ -81,4 +82,19 @@ dependencies {
     androidTestImplementation(libs.androidx.ui.test.junit4)
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+
+    val supabaseVersion = "2.6.1"
+    implementation("io.github.jan-tennert.supabase:postgrest-kt:$supabaseVersion")
+    implementation("io.github.jan-tennert.supabase:realtime-kt:$supabaseVersion")
+    implementation("io.ktor:ktor-client-android:2.3.12")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.6.3")
+
+    // Supabase BOM (Bill of Materials) - keeps versions aligned
+    implementation(platform("io.github.jan-tennert.supabase:bom:3.0.0"))
+
+    // The PostgREST module for database queries
+    implementation("io.github.jan-tennert.supabase:postgrest-kt")
+
+    // Ktor networking engine (Required by Supabase)
+    implementation("io.ktor:ktor-client-android:2.3.11")
 }
