@@ -17,13 +17,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.subha.lofo.presentation.auth.AuthViewModel
 import com.subha.lofo.presentation.auth.EmailScreen
 import com.subha.lofo.presentation.auth.OtpScreen
 import com.subha.lofo.presentation.auth.ProfileSetupScreen
@@ -42,11 +44,12 @@ class MainActivity : ComponentActivity() {
             LOFOTheme {
                 val navController = rememberNavController()
 
-                // We define global slide animations here so ALL screens transition exactly the same way
+                // FIX 1: Move ViewModel here so BOTH Email and OTP screens can use it
+                val authViewModel: AuthViewModel = viewModel()
+
                 NavHost(
                     navController = navController,
-                    // TEMPORARILY CHANGED: Set to "create_post" so you can test it instantly
-                    startDestination = "home",
+                    startDestination = "splash", // FIX 2: Start at splash screen
                     enterTransition = {
                         slideIntoContainer(
                             towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
@@ -60,7 +63,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
                 ) {
-
                     composable("splash") {
                         SplashScreen(
                             onTimeout = {
@@ -72,10 +74,24 @@ class MainActivity : ComponentActivity() {
                     }
 
                     composable("email") {
+                        val authViewModel: AuthViewModel = viewModel()
+                        val context = LocalContext.current // Needed for the Toast message
+
                         EmailScreen(
-                            onBackClick = { navController.popBackStack() },
+                            onBackClick = {
+                                navController.popBackStack()
+                            },
                             onContinueClick = { enteredEmail ->
-                                navController.navigate("otp/$enteredEmail")
+                                // Call sendOtp with explicit named parameters
+                                authViewModel.sendOtp(
+                                    email = enteredEmail,
+                                    onSuccess = {
+                                        navController.navigate("otp/$enteredEmail")
+                                    },
+                                    onError = { errorMessage ->
+                                        Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                                    }
+                                )
                             }
                         )
                     }
@@ -87,7 +103,10 @@ class MainActivity : ComponentActivity() {
                             email = userEmail,
                             onBackClick = { navController.popBackStack() },
                             onVerifyClick = { code ->
-                                navController.navigate("profile_setup")
+                                // FIX 3: Actually trigger the Supabase OTP verification
+                                authViewModel.verifyOtp(code) {
+                                    navController.navigate("profile_setup")
+                                }
                             }
                         )
                     }
@@ -115,13 +134,11 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // NEW BLOCK: Create Post Screen Route
                     composable(route = "create_post") {
                         val viewModel: CreatePostViewModel = viewModel()
                         CreatePostScreen(
                             viewModel = viewModel,
                             onNavigateBack = {
-                                // When publish/back is clicked, return to home
                                 navController.navigate("home") {
                                     popUpTo("create_post") { inclusive = true }
                                 }
