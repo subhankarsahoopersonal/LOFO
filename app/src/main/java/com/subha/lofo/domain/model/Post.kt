@@ -9,8 +9,7 @@ data class Post(
     val title: String = "",
     val description: String = "",
     val category: String = "",
-    @SerialName(value = "created_at") val createdAt: String = "",
-    @SerialName(value = "author_id") val authorId: String? = null, // <- Updated this line
-    // The foreign key relation. Must match exactly how you query it below.
+    @SerialName("created_at") val createdAt: String = "",
+    @SerialName("author_id") val authorId: String? = null,
     val author: Profile? = null
 )

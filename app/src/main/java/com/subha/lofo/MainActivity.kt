@@ -32,6 +32,8 @@ import com.subha.lofo.presentation.auth.ProfileSetupScreen
 import com.subha.lofo.presentation.create_post.CreatePostScreen
 import com.subha.lofo.presentation.create_post.CreatePostViewModel
 import com.subha.lofo.presentation.feed.HomeScreen
+import com.subha.lofo.presentation.post_details.PostDetailsScreen
+import com.subha.lofo.presentation.post_details.PostDetailsViewModel
 import com.subha.lofo.presentation.theme.LOFOTheme
 import com.subha.lofo.presentation.theme.PlusJakartaSans
 import kotlinx.coroutines.delay
@@ -126,10 +128,14 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    composable(route = "home") {
+                    composable("home") {
                         HomeScreen(
                             onNavigateToCreatePost = {
-                                navController.navigate("create_post")
+                                /* your existing create post navigation */
+                            },
+                            onPostClick = { postId ->
+                                // This is what actually triggers the screen change!
+                                navController.navigate("post_details/$postId")
                             }
                         )
                     }
@@ -142,6 +148,23 @@ class MainActivity : ComponentActivity() {
                                 navController.navigate("home") {
                                     popUpTo("create_post") { inclusive = true }
                                 }
+                            }
+                        )
+                    }
+
+                    composable(route = "post_details/{postId}") { backStackEntry ->
+                        // Extract the ID from the navigation route
+                        val postId = backStackEntry.arguments?.getString("postId") ?: ""
+                        // 1. Initialize the ViewModel
+                        val postDetailsViewModel: PostDetailsViewModel = viewModel()
+
+                        PostDetailsScreen(
+                            // 2. Uncomment and pass the parameters
+                            postId = postId,
+                            viewModel = postDetailsViewModel,
+                            onBackClick = {
+                                // This makes the back arrow work
+                                navController.popBackStack()
                             }
                         )
                     }

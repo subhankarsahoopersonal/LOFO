@@ -2,6 +2,7 @@ package com.subha.lofo.presentation.feed
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -55,7 +56,8 @@ fun HomeScreen(
     // Inject the ViewModel here
     viewModel: HomeViewModel = viewModel(),
     // Added navigation callback
-    onNavigateToCreatePost: () -> Unit
+    onNavigateToCreatePost: () -> Unit,
+    onPostClick: (String) -> Unit
 ) {
     // Collect the live data from Supabase
     val posts by viewModel.posts.collectAsState()
@@ -131,18 +133,19 @@ fun HomeScreen(
                         else -> TagBlueText
                     }
 
-                    PostItem(
-                        // Null-safety fallback just in case the profile relational join is delayed
-                        name = post.author?.fullName ?: "Anonymous",
-                        branchTime = "Student • Just now",
-                        category = post.category,
-                        tagBg = tagBgColor,
-                        tagText = tagTextColor,
-                        title = post.title,
-                        desc = post.description,
-                        likes = "0", // Defaulting to 0 for MVP
-                        comments = "0"
-                    )
+                    Box(modifier = Modifier.clickable { onPostClick(post.id) }) {
+                        PostItem(
+                            name = post.author?.fullName ?: "Anonymous",
+                            branchTime = "Student • Just now",
+                            category = post.category,
+                            tagBg = tagBgColor,
+                            tagText = tagTextColor,
+                            title = post.title,
+                            desc = post.description,
+                            likes = "0",
+                            comments = "0"
+                        )
+                    }
                 }
             }
         }
