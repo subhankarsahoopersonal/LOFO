@@ -23,7 +23,8 @@ class AuthViewModel : ViewModel() {
                 }
                 onSuccess()
             } catch (e: Exception) {
-                // Now, instead of just printing to the background, it sends the error to the screen
+                e.printStackTrace() // This forces the red error into Logcat
+                android.util.Log.e("SupabaseAuth", "OTP Error: ${e.message}", e)
                 onError(e.localizedMessage ?: "Unknown error occurred")
             }
         }

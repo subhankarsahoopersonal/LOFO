@@ -49,7 +49,7 @@ class MainActivity : ComponentActivity() {
 
                 NavHost(
                     navController = navController,
-                    startDestination = "splash", // FIX 2: Start at splash screen
+                    startDestination = "home", // FIX 2: Start at splash screen
                     enterTransition = {
                         slideIntoContainer(
                             towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,

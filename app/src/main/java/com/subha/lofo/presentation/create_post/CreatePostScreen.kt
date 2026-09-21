@@ -1,38 +1,75 @@
 package com.subha.lofo.presentation.create_post
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
+// --- Your App Colors (You can move these to Color.kt later for global access) ---
+val AppBeige = Color(0xFFF6EFE6)
+val TextDark = Color(0xFF1E1E1E)
+val TextGray = Color(0xFF6E6E6E)
+val PrimaryBlue = Color(0xFF385EFA)
+val SearchBg = Color(0xFFFFFFFF)
+val DividerColor = Color(0xFFE5DCD0)
+
+// Tag Colors
+val TagPurpleBg = Color(0xFFE9E4FE)
+val TagPurpleText = Color(0xFF7A59E3)
+val TagGreenBg = Color(0xFFDFF5E8)
+val TagGreenText = Color(0xFF2EA667)
+val TagOrangeBg = Color(0xFFFCE6D5)
+val TagOrangeText = Color(0xFFD97245)
+val TagBlueBg = Color(0xFFDFEAFF)
+val TagBlueText = Color(0xFF4980F0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreatePostScreen(
-    viewModel: CreatePostViewModel, // Pass your ViewModel here
-    onNavigateBack: () -> Unit // Callback to return to the feed
+    viewModel: CreatePostViewModel,
+    onNavigateBack: () -> Unit
 ) {
-    // UI States
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
-    // Category list based on LOFO requirements
     val categories = listOf("Academic", "Lost & Found", "Teammate", "General")
     var selectedCategory by remember { mutableStateOf(categories.first()) }
 
+    // Grab the global Plus Jakarta Sans font
+    val appFont = MaterialTheme.typography.bodyLarge.fontFamily
+
+    // Helper to map categories to your specific tag colors
+    fun getCategoryColors(category: String): Pair<Color, Color> {
+        return when (category) {
+            "Academic" -> TagBlueBg to TagBlueText
+            "Lost & Found" -> TagOrangeBg to TagOrangeText
+            "Teammate" -> TagPurpleBg to TagPurpleText
+            else -> TagGreenBg to TagGreenText // "General"
+        }
+    }
+
     Scaffold(
+        containerColor = AppBeige, // Applied background color
         topBar = {
             TopAppBar(
-                title = { Text("Create Post", fontWeight = FontWeight.Bold) },
+                title = { Text("Create Post", fontWeight = FontWeight.Bold, color = TextDark, fontFamily = appFont) },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextDark)
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                    containerColor = AppBeige
                 )
             )
         }
@@ -48,14 +85,23 @@ fun CreatePostScreen(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Title") },
+                placeholder = { Text("Title", color = TextGray, fontFamily = appFont) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
-                singleLine = true
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontFamily = appFont, color = TextDark),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SearchBg,
+                    unfocusedContainerColor = SearchBg,
+                    focusedBorderColor = PrimaryBlue,
+                    unfocusedBorderColor = DividerColor,
+                    cursorColor = PrimaryBlue
+                )
             )
 
-            // 2. Category Chips (Horizontally Scrollable)
-            Text("Category", style = MaterialTheme.typography.titleMedium)
+            // 2. Category Chips
+            Text("Category", fontWeight = FontWeight.SemiBold, color = TextDark, fontFamily = appFont)
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -63,16 +109,26 @@ fun CreatePostScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 categories.forEach { category ->
+                    val (bgColor, textColor) = getCategoryColors(category)
+
                     FilterChip(
                         selected = selectedCategory == category,
                         onClick = { selectedCategory = category },
-                        label = { Text(category) },
+                        label = { Text(category, fontFamily = appFont, fontWeight = FontWeight.Medium) },
                         leadingIcon = if (selectedCategory == category) {
-                            { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+                            { Icon(Icons.Filled.Check, contentDescription = "Selected", tint = textColor) }
                         } else null,
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.2f),
-                            selectedLabelColor = MaterialTheme.colorScheme.primary
+                            selectedContainerColor = bgColor,
+                            selectedLabelColor = textColor,
+                            containerColor = SearchBg,
+                            labelColor = TextGray
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            borderColor = DividerColor,
+                            selectedBorderColor = Color.Transparent,
+                            enabled = true,
+                            selected = selectedCategory == category
                         )
                     )
                 }
@@ -82,19 +138,25 @@ fun CreatePostScreen(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Description") },
+                placeholder = { Text("Description", color = TextGray, fontFamily = appFont) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f), // Takes up the remaining vertical space
+                    .weight(1f),
                 shape = RoundedCornerShape(12.dp),
-                maxLines = 10
+                textStyle = LocalTextStyle.current.copy(fontFamily = appFont, color = TextDark),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SearchBg,
+                    unfocusedContainerColor = SearchBg,
+                    focusedBorderColor = PrimaryBlue,
+                    unfocusedBorderColor = DividerColor,
+                    cursorColor = PrimaryBlue
+                )
             )
 
             // 4. Publish Button
             Button(
                 onClick = {
                     if (title.isNotBlank() && description.isNotBlank()) {
-                        // Pass onNavigateBack inside the curly braces
                         viewModel.submitPost(title, description, selectedCategory) {
                             onNavigateBack()
                         }
@@ -105,10 +167,17 @@ fun CreatePostScreen(
                     .height(56.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
+                    containerColor = PrimaryBlue,
+                    disabledContainerColor = DividerColor
+                ),
+                enabled = title.isNotBlank() && description.isNotBlank()
             ) {
-                Text("Publish Post", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Publish Post",
+                    fontFamily = appFont,
+                    fontWeight = FontWeight.Bold,
+                    color = if (title.isNotBlank() && description.isNotBlank()) Color.White else TextGray
+                )
             }
         }
     }
