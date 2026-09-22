@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -22,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -73,7 +75,7 @@ fun PostDetailsScreen(
                     ) {
                         Text(
                             text = buildAnnotatedString {
-                                withStyle(style = SpanStyle(color = TextDark, fontWeight = FontWeight.ExtraBold)) { append("LO") }
+                                withStyle(style = SpanStyle(color = TextDark, fontWeight = FontWeight.ExtraBold)) { append("LO&") }
                                 withStyle(style = SpanStyle(color = PrimaryBlue, fontWeight = FontWeight.ExtraBold)) { append("FO") }
                             },
                             fontFamily = appFont,
@@ -170,7 +172,25 @@ fun PostDetailsScreen(
                     PostContentSection(post = post!!, appFont = appFont)
                 }
                 item {
-                    CommentsSection(comments = comments, appFont = appFont)
+                    CommentsHeader(commentsCount = comments.size, appFont = appFont)
+                }
+                
+                if (comments.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No comments yet. Be the first!",
+                            color = Color.Gray,
+                            fontFamily = appFont,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                } else {
+                    items(comments) { comment ->
+                        CommentItem(
+                            comment = comment,
+                            appFont = appFont
+                        )
+                    }
                 }
             }
         } else {
@@ -272,33 +292,20 @@ fun PostContentSection(post: Post, appFont: androidx.compose.ui.text.font.FontFa
 }
 
 @Composable
-fun CommentsSection(comments: List<Comment>, appFont: androidx.compose.ui.text.font.FontFamily?) {
+fun CommentsHeader(commentsCount: Int, appFont: FontFamily?) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // UPDATE: Show the actual count here
-            Text("Comments (${comments.size})", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextDark, fontFamily = appFont)
+            Text("Comments ($commentsCount)", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextDark, fontFamily = appFont)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Newest", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
                 Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Sort", tint = TextGray)
             }
         }
         Spacer(modifier = Modifier.height(24.dp))
-
-        if (comments.isEmpty()) {
-            Text("No comments yet. Be the first!", color = Color.Gray, fontFamily = appFont)
-        } else {
-            // Loop through the database comments and render the beautiful UI
-            comments.forEach { comment ->
-                CommentItem(
-                    comment = comment,
-                    appFont = appFont
-                )
-            }
-        }
     }
 }
 
@@ -310,6 +317,7 @@ fun CommentItem(comment: Comment, appFont: androidx.compose.ui.text.font.FontFam
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 16.dp)
             .padding(bottom = 20.dp), // Spacing between comments
         verticalAlignment = Alignment.Top
     ) {

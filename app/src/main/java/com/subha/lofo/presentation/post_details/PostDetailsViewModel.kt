@@ -35,7 +35,7 @@ class PostDetailsViewModel : ViewModel() {
             try {
                 val fetchedComments = SupabaseClient.client.from("comments")
                     // Fetch comments AND the author's profile data simultaneously
-                    .select(columns = Columns.raw("*, author:profiles(*)")) {
+                    .select(columns = Columns.raw("*, profiles(*)")) {
                         filter { eq("post_id", postId) }
                         order("created_at", order = Order.DESCENDING) // Newest at the top
                     }

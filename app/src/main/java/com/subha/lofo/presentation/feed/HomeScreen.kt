@@ -11,9 +11,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -27,6 +30,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 // Domain Models
@@ -62,6 +68,21 @@ fun HomeScreen(
     // Collect the live data from Supabase
     val posts by viewModel.posts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val currentUserId by viewModel.currentUserId.collectAsState()
+
+    // Refresh data every time the screen is displayed (e.g., returning from post details)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.fetchPosts()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     Scaffold(
         containerColor = AppBeige,
@@ -132,6 +153,8 @@ fun HomeScreen(
                         "Teammate" -> TagOrangeText
                         else -> TagBlueText
                     }
+                    
+                    val isLikedByMe = post.likes.any { it.userId == currentUserId }
 
                     Box(modifier = Modifier.clickable { onPostClick(post.id) }) {
                         PostItem(
@@ -142,8 +165,12 @@ fun HomeScreen(
                             tagText = tagTextColor,
                             title = post.title,
                             desc = post.description,
-                            likes = "0",
-                            comments = "0"
+                            likes = "${post.likes.size}",
+                            comments = "${post.comments.size}",
+                            isLikedByMe = isLikedByMe,
+                            onLikeClick = {
+                                viewModel.toggleLike(post.id)
+                            }
                         )
                     }
                 }
@@ -166,9 +193,8 @@ fun TopHeader() {
             .padding(end = 16.dp)) {
             Text(
                 text = buildAnnotatedString {
-                    withStyle(style = SpanStyle(color = TextDark)) { append("LO") }
-                    withStyle(style = SpanStyle(color = PrimaryBlue)) { append("F") }
-                    withStyle(style = SpanStyle(color = TextDark)) { append("O") }
+                    withStyle(style = SpanStyle(color = TextDark)) { append("LO&") }
+                    withStyle(style = SpanStyle(color = PrimaryBlue)) { append("FO") }
                 },
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Black,
@@ -281,6 +307,8 @@ fun PostItem(
     category: String, tagBg: Color, tagText: Color,
     title: String, desc: String,
     likes: String, comments: String,
+    isLikedByMe: Boolean = false,
+    onLikeClick: () -> Unit = {}, // ADD THIS
     contentLayout: @Composable (() -> Unit)? = null
 ) {
     Column(modifier = Modifier
@@ -326,10 +354,18 @@ fun PostItem(
 
         // Footer Actions
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.FavoriteBorder, contentDescription = "Like", tint = TextDark, modifier = Modifier.size(22.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { onLikeClick() } // Add clickable here
+            ) {
+                Icon(
+                    imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (isLikedByMe) Color.Red else TextDark,
+                    modifier = Modifier.size(22.dp)
+                )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = likes, color = TextDark, fontSize = 15.sp)
+                Text(text = likes, color = if (isLikedByMe) Color.Red else TextDark, fontSize = 15.sp)
             }
             Spacer(modifier = Modifier.width(24.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

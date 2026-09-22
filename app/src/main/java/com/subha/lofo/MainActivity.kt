@@ -187,7 +187,7 @@ fun SplashScreen(onTimeout: () -> Unit) {
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = "LOFO",
+            text = "LO&FO",
             fontFamily = PlusJakartaSans,
             fontSize = 64.sp,
             fontWeight = FontWeight.ExtraBold,

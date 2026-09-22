@@ -10,6 +10,8 @@ data class Post(
     val description: String = "",
     val category: String = "",
     @SerialName("created_at") val createdAt: String = "",
-    @SerialName("author_id") val authorId: String? = null,
-    val author: Profile? = null
+    @SerialName(value = "author_id") val authorId: String? = null,
+    @SerialName("profiles") val author: Profile? = null,
+    val likes: List<Like> = emptyList(),
+    val comments: List<Comment> = emptyList()
 )
