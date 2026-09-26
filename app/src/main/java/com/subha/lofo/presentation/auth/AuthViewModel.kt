@@ -54,4 +54,8 @@ class AuthViewModel : ViewModel() {
             }
         }
     }
+
+    fun isUserLoggedIn(): Boolean {
+        return supabase.auth.currentUserOrNull() != null
+    }
 }
