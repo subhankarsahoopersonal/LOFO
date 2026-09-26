@@ -6,7 +6,9 @@ import com.subha.lofo.data.network.SupabaseClient
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.auth.OtpType
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AuthViewModel : ViewModel() {
     private val supabase = SupabaseClient.client
@@ -30,18 +32,25 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun verifyOtp(otp: String, onSuccess: () -> Unit) {
+    fun verifyOtp(email: String, otp: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             try {
-                // 2. Send the typed code back to Supabase to establish a session
+                // Note: If you are using the Supabase Kotlin SDK, ensure this matches your setup
                 supabase.auth.verifyEmailOtp(
-                    type = OtpType.Email.EMAIL,
-                    email = savedEmail,
+                    type = OtpType.Email.MAGIC_LINK,
+                    email = email,
                     token = otp
                 )
-                onSuccess()
+
+                // If the code reaches here, verification worked! Trigger navigation.
+                withContext(Dispatchers.Main) {
+                    onSuccess()
+                }
             } catch (e: Exception) {
-                println("Verify OTP Error: ${e.message}")
+                // If Supabase rejects the OTP, show the exact reason in the Toast
+                withContext(Dispatchers.Main) {
+                    onError(e.message ?: "Invalid OTP Code")
+                }
             }
         }
     }

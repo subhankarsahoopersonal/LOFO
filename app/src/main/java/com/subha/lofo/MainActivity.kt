@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
 
                 NavHost(
                     navController = navController,
-                    startDestination = "home", // FIX 2: Start at splash screen
+                    startDestination = "splash", // FIX 2: Start at splash screen
                     enterTransition = {
                         slideIntoContainer(
                             towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
@@ -100,15 +100,26 @@ class MainActivity : ComponentActivity() {
 
                     composable("otp/{email}") { backStackEntry ->
                         val userEmail = backStackEntry.arguments?.getString("email") ?: "you@college.edu"
+                        val context = LocalContext.current // Added so we can show error Toasts
 
                         OtpScreen(
                             email = userEmail,
                             onBackClick = { navController.popBackStack() },
                             onVerifyClick = { code ->
-                                // FIX 3: Actually trigger the Supabase OTP verification
-                                authViewModel.verifyOtp(code) {
-                                    navController.navigate("profile_setup")
-                                }
+                                // Pass BOTH email and code, and handle success/errors
+                                authViewModel.verifyOtp(
+                                    email = userEmail,
+                                    otp = code,
+                                    onSuccess = {
+                                        navController.navigate("profile_setup") {
+                                            // Prevent the user from hitting "back" to return to the OTP screen
+                                            popUpTo("email") { inclusive = true }
+                                        }
+                                    },
+                                    onError = { errorMessage ->
+                                        Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                                    }
+                                )
                             }
                         )
                     }
