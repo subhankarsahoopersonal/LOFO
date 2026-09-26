@@ -34,6 +34,7 @@ import com.subha.lofo.presentation.create_post.CreatePostViewModel
 import com.subha.lofo.presentation.feed.HomeScreen
 import com.subha.lofo.presentation.post_details.PostDetailsScreen
 import com.subha.lofo.presentation.post_details.PostDetailsViewModel
+import com.subha.lofo.presentation.profile.ProfileScreen
 import com.subha.lofo.presentation.theme.LOFOTheme
 import com.subha.lofo.presentation.theme.PlusJakartaSans
 import kotlinx.coroutines.delay
@@ -143,15 +144,18 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    composable("home") {
+                    composable(route = "home") {
                         HomeScreen(
                             onNavigateToCreatePost = {
-                                // THIS IS THE FIX: Tell the NavHost to open the create_post route
-                                navController.navigate("create_post")
+                                // Tell the NavHost to open the create_post route
+                                navController.navigate(route = "create_post")
                             },
                             onPostClick = { postId ->
                                 // This is what actually triggers the screen change!
-                                navController.navigate("post_details/$postId")
+                                navController.navigate(route = "post_details/$postId")
+                            }, // <--- DON'T FORGET THIS COMMA!
+                            onNavigateToProfile = {
+                                navController.navigate(route = "profile")
                             }
                         )
                     }
@@ -183,6 +187,10 @@ class MainActivity : ComponentActivity() {
                                 navController.popBackStack()
                             }
                         )
+                    }
+
+                    composable("profile") {
+                        ProfileScreen()
                     }
                 }
             }

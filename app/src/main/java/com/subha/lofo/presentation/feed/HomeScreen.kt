@@ -63,7 +63,8 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
     // Added navigation callback
     onNavigateToCreatePost: () -> Unit,
-    onPostClick: (String) -> Unit
+    onPostClick: (String) -> Unit, // Fixed typo: changed '.' to ','
+    onNavigateToProfile: () -> Unit
 ) {
     // Collect the live data from Supabase
     val posts by viewModel.posts.collectAsState()
@@ -104,8 +105,8 @@ fun HomeScreen(
                 .padding(paddingValues),
             contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
         ) {
-            // Static Headers
-            item { TopHeader() }
+            // Static Headers - Passing the profile navigation action
+            item { TopHeader(onNavigateToProfile = onNavigateToProfile) }
             item { SearchBarSection() }
             item { CategoryChips() }
 
@@ -153,7 +154,7 @@ fun HomeScreen(
                         "Teammate" -> TagOrangeText
                         else -> TagBlueText
                     }
-                    
+
                     val isLikedByMe = post.likes.any { it.userId == currentUserId }
 
                     Box(modifier = Modifier.clickable { onPostClick(post.id) }) {
@@ -180,7 +181,7 @@ fun HomeScreen(
 }
 
 @Composable
-fun TopHeader() {
+fun TopHeader(onNavigateToProfile: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -220,11 +221,14 @@ fun TopHeader() {
                 )
             }
             Spacer(modifier = Modifier.width(16.dp))
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .background(Color.Gray, CircleShape)
-            )
+            // Replaced the empty Gray Box with the actionable Profile IconButton
+            IconButton(onClick = onNavigateToProfile) {
+                Icon(
+                    imageVector = Icons.Outlined.PersonOutline,
+                    contentDescription = "Profile",
+                    tint = TextDark
+                )
+            }
         }
     }
 }
