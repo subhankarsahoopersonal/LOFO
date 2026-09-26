@@ -146,7 +146,8 @@ class MainActivity : ComponentActivity() {
                     composable("home") {
                         HomeScreen(
                             onNavigateToCreatePost = {
-                                /* your existing create post navigation */
+                                // THIS IS THE FIX: Tell the NavHost to open the create_post route
+                                navController.navigate("create_post")
                             },
                             onPostClick = { postId ->
                                 // This is what actually triggers the screen change!
