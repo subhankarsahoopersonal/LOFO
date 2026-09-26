@@ -21,82 +21,94 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-// Brand Kit Colors
-val BrandPrimary = Color(0xFF5B6EE8)
-val BrandBackground = Color(0xFFF2E7C9)
-val BrandText = Color(0xFF12100B)
-val BrandSurface = Color(0xFFFBF4DE)
+// --- Unified Brand Colors (Matches HomeScreen.kt) ---
+val AppBeige = Color(0xFFF6EFE6)
+val TextDark = Color(0xFF1E1E1E)
+val TextGray = Color(0xFF6E6E6E)
+val PrimaryBlue = Color(0xFF385EFA)
+val DividerColor = Color(0xFFE5DCD0)
+val CardSurface = Color(0xFFFFFFFF) // Crisp white for cards to pop against AppBeige
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(BrandBackground)
-            .padding(horizontal = 24.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
+    // Pulls your custom PlusJakartaSans font from the app theme
+    val appFont = MaterialTheme.typography.bodyLarge.fontFamily
 
-        ProfileTopBar()
+    // Scaffold automatically handles the status bar padding so the header doesn't clip
+    Scaffold(
+        containerColor = AppBeige,
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = buildAnnotatedString {
+                            withStyle(SpanStyle(color = TextDark)) { append("LO") }
+                            withStyle(SpanStyle(color = PrimaryBlue)) { append("FO") }
+                        },
+                        fontSize = 28.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = appFont
+                    )
+                },
+                actions = {
+                    IconButton(onClick = { /* Settings */ }) {
+                        Icon(
+                            imageVector = Icons.Outlined.Settings,
+                            contentDescription = "Settings",
+                            tint = TextDark,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBeige)
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues) // THIS single line fixes the status bar overlap
+                .padding(horizontal = 24.dp)
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(modifier = Modifier.height(24.dp))
 
-        Spacer(modifier = Modifier.height(32.dp))
+            ProfileAvatar()
 
-        ProfileAvatar()
+            Spacer(modifier = Modifier.height(16.dp))
 
-        Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Subhankar Sahoo",
+                fontSize = 24.sp,
+                fontWeight = FontWeight.Bold,
+                color = TextDark,
+                fontFamily = appFont
+            )
+            Text(
+                text = "CSE • AI & ML",
+                fontSize = 14.sp,
+                color = TextGray,
+                fontFamily = appFont
+            )
 
-        Text(
-            text = "Subhankar Sahoo",
-            fontSize = 24.sp,
-            fontWeight = FontWeight.Bold,
-            color = BrandText
-        )
-        Text(
-            text = "CSE • AI & ML",
-            fontSize = 14.sp,
-            color = BrandText.copy(alpha = 0.6f)
-        )
+            Spacer(modifier = Modifier.height(24.dp))
 
-        Spacer(modifier = Modifier.height(24.dp))
+            UserStatsCard(appFont)
 
-        UserStatsCard()
+            Spacer(modifier = Modifier.height(24.dp))
 
-        Spacer(modifier = Modifier.height(24.dp))
+            ProfileMenu(appFont)
 
-        ProfileMenu()
-
-        Spacer(modifier = Modifier.height(40.dp))
-    }
-}
-
-@Composable
-fun ProfileTopBar() {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = BrandText)) { append("LO") }
-                withStyle(SpanStyle(color = BrandPrimary)) { append("FO") }
-            },
-            fontSize = 28.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-        Icon(
-            imageVector = Icons.Outlined.Settings,
-            contentDescription = "Settings",
-            tint = BrandText,
-            modifier = Modifier.size(28.dp)
-        )
+            Spacer(modifier = Modifier.height(40.dp))
+        }
     }
 }
 
@@ -106,18 +118,16 @@ fun ProfileAvatar() {
         Surface(
             modifier = Modifier.size(110.dp),
             shape = CircleShape,
-            color = Color.LightGray // Replace with AsyncImage for actual user photo
-        ) {
-            // Profile image loads here
-        }
+            color = Color.LightGray
+        ) {} // Replace with AsyncImage when ready
 
         Surface(
             modifier = Modifier
-                .size(34.dp)
+                .size(36.dp)
                 .offset(x = (-4).dp, y = (-4).dp),
             shape = CircleShape,
-            color = BrandPrimary,
-            border = BorderStroke(2.dp, BrandBackground)
+            color = PrimaryBlue,
+            border = BorderStroke(3.dp, AppBeige)
         ) {
             Icon(
                 imageVector = Icons.Outlined.CameraAlt,
@@ -130,74 +140,81 @@ fun ProfileAvatar() {
 }
 
 @Composable
-fun UserStatsCard() {
+fun UserStatsCard(appFont: FontFamily?) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = BrandSurface
+        shape = RoundedCornerShape(20.dp),
+        color = CardSurface,
+        shadowElevation = 2.dp
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 16.dp),
+                .padding(vertical = 20.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StatItem(count = "24", label = "Posts")
+            StatItem(count = "24", label = "Posts", appFont = appFont)
             HorizontalDivider(
                 modifier = Modifier
                     .height(32.dp)
                     .width(1.dp),
-                color = BrandText.copy(alpha = 0.15f)
+                color = DividerColor
             )
-            StatItem(count = "18", label = "Comments")
+            StatItem(count = "18", label = "Comments", appFont = appFont)
             HorizontalDivider(
                 modifier = Modifier
                     .height(32.dp)
                     .width(1.dp),
-                color = BrandText.copy(alpha = 0.15f)
+                color = DividerColor
             )
-            StatItem(count = "12", label = "Saved")
+            StatItem(count = "12", label = "Saved", appFont = appFont)
         }
     }
 }
 
 @Composable
-fun StatItem(count: String, label: String) {
+fun StatItem(count: String, label: String, appFont: FontFamily?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = count,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
-            color = BrandText
+            color = TextDark,
+            fontFamily = appFont
         )
         Text(
             text = label,
             fontSize = 12.sp,
-            color = BrandText.copy(alpha = 0.6f)
+            color = TextGray,
+            fontFamily = appFont
         )
     }
 }
 
 @Composable
-fun ProfileMenu() {
+fun ProfileMenu(appFont: FontFamily?) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts")
-        ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found")
-        ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile")
-        ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings")
-        ProfileMenuOption(icon = Icons.AutoMirrored.Filled.ExitToApp, title = "Log Out")
+        ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont)
+        ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont)
+        ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont)
+        ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont)
+        // Set isDestructive to true to make the Log Out text turn red
+        ProfileMenuOption(icon = Icons.AutoMirrored.Filled.ExitToApp, title = "Log Out", appFont = appFont, isDestructive = true)
     }
 }
 
 @Composable
-fun ProfileMenuOption(icon: ImageVector, title: String) {
+fun ProfileMenuOption(icon: ImageVector, title: String, appFont: FontFamily?, isDestructive: Boolean = false) {
+    val contentColor = if (isDestructive) Color(0xFFE53935) else TextDark
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { /* Handle navigation */ },
         shape = RoundedCornerShape(16.dp),
-        color = BrandSurface
+        color = CardSurface,
+        shadowElevation = 1.dp
     ) {
         Row(
             modifier = Modifier
@@ -208,20 +225,21 @@ fun ProfileMenuOption(icon: ImageVector, title: String) {
             Icon(
                 imageVector = icon,
                 contentDescription = title,
-                tint = BrandText
+                tint = contentColor
             )
             Spacer(modifier = Modifier.width(16.dp))
             Text(
                 text = title,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.Medium,
-                color = BrandText
+                color = contentColor,
+                fontFamily = appFont
             )
             Spacer(modifier = Modifier.weight(1f))
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = "Navigate",
-                tint = BrandText.copy(alpha = 0.4f)
+                tint = TextGray.copy(alpha = 0.5f)
             )
         }
     }
