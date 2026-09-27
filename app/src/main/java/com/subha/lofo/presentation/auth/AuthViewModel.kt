@@ -3,12 +3,14 @@ package com.subha.lofo.presentation.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
+import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.OTP
-import io.github.jan.supabase.auth.OtpType
+import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
 class AuthViewModel : ViewModel() {
     private val supabase = SupabaseClient.client
 
@@ -71,4 +73,48 @@ class AuthViewModel : ViewModel() {
             }
         }
     }
-}
+
+    fun saveProfileData(
+        fullName: String,
+        regNo: String,
+        department: String,
+        dob: String,
+        semester: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+                try {
+                    // 1. Get the current logged-in user
+                    val currentUser = com.subha.lofo.data.network.SupabaseClient.client
+                        .auth.currentUserOrNull()
+
+                    if (currentUser == null) {
+                        onError("Error: User is not logged in.")
+                        return@launch
+                    }
+
+                    // 2. Map the text fields to your Profile data class
+                    val updatedProfile = com.subha.lofo.domain.model.Profile(
+                        id = currentUser.id,
+                        fullName = fullName,
+                        registrationNumber = regNo,
+                        department = department,
+                        dob = dob,
+                        semester = semester
+                    )
+
+                    // 3. Upsert the profile into the database
+                    com.subha.lofo.data.network.SupabaseClient.client
+                        .postgrest["profiles"]
+                        .upsert(updatedProfile)
+
+                    // 4. Trigger success to move to the next screen
+                    onSuccess()
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                    onError(e.message ?: "An unknown error occurred.")
+                }
+            }
+        }
+    }

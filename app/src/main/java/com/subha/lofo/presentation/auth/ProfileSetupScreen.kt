@@ -72,9 +72,9 @@ import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileSetupScreen(onBackClick: () -> Unit, onContinueClick: () -> Unit) {
+fun ProfileSetupScreen(viewModel: AuthViewModel, onBackClick: () -> Unit, onContinueClick: () -> Unit) {
     var fullName by remember { mutableStateOf("") }
-    var rollNumber by remember { mutableStateOf("") }
+    var regNumber by remember { mutableStateOf("") }
     var department by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
     var semester by remember { mutableStateOf("") }
@@ -90,7 +90,7 @@ fun ProfileSetupScreen(onBackClick: () -> Unit, onContinueClick: () -> Unit) {
     var showDatePicker by remember { mutableStateOf(false) }
     val datePickerState = rememberDatePickerState()
 
-    val isFormValid = fullName.isNotBlank() && rollNumber.isNotBlank() && dob.isNotBlank() && department.isNotBlank() && semester.isNotBlank()
+    val isFormValid = fullName.isNotBlank() && regNumber.isNotBlank() && dob.isNotBlank() && department.isNotBlank() && semester.isNotBlank()
 
     if (showDatePicker) {
         DatePickerDialog(
@@ -192,8 +192,8 @@ fun ProfileSetupScreen(onBackClick: () -> Unit, onContinueClick: () -> Unit) {
                 Spacer(modifier = Modifier.height(16.dp))
 
                 ProfileTextField(
-                    value = rollNumber,
-                    onValueChange = { rollNumber = it },
+                    value = regNumber,
+                    onValueChange = { regNumber = it },
                     label = "Registration Number",
                     leadingIcon = { Icon(Icons.Outlined.Badge, contentDescription = null, tint = TextDark) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text, imeAction = ImeAction.Next)
@@ -335,7 +335,22 @@ fun ProfileSetupScreen(onBackClick: () -> Unit, onContinueClick: () -> Unit) {
                 Spacer(modifier = Modifier.height(32.dp))
 
                 Button(
-                    onClick = { onContinueClick() },
+                    onClick = {
+                        viewModel.saveProfileData(
+                            fullName = fullName,
+                            regNo = regNumber,
+                            department = department,
+                            // Format the date right as it gets passed:
+                            dob = dob.split("/").reversed().joinToString("-"),
+                            semester = semester,
+                            onSuccess = {
+                                onContinueClick()
+                            },
+                            onError = { errorMessage ->
+                                println("SAVE ERROR: $errorMessage")
+                            }
+                        )
+                    },
                     enabled = isFormValid,
                     modifier = Modifier
                         .fillMaxWidth()

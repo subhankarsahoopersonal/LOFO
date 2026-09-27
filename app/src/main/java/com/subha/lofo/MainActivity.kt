@@ -1,6 +1,7 @@
 package com.subha.lofo
 
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,10 +18,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import android.widget.Toast
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -130,13 +130,17 @@ class MainActivity : ComponentActivity() {
                     }
 
                     composable(route = "profile_setup") {
+                        // 1. Grab the ViewModel instance for this screen
+                        val authViewModel: AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+
                         ProfileSetupScreen(
+                            viewModel = authViewModel, // 2. Pass it as the first parameter
                             onBackClick = {
                                 navController.popBackStack()
                             },
                             onContinueClick = {
-                                navController.navigate("home") {
-                                    popUpTo("profile_setup") {
+                                navController.navigate(route = "home") {
+                                    popUpTo(route = "profile_setup") {
                                         inclusive = true
                                     }
                                 }
