@@ -1,9 +1,19 @@
 package com.subha.lofo.presentation.profile
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,9 +22,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Article
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -26,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subha.lofo.presentation.auth.AuthViewModel
 
 // --- Unified Brand Colors (Matches HomeScreen.kt) ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -37,7 +63,18 @@ val CardSurface = Color(0xFFFFFFFF) // Crisp white for cards to pop against AppB
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen(onLogoutClick: () -> Unit) { // Added parameter here
+fun ProfileScreen(
+    viewModel: AuthViewModel, // Added ViewModel parameter
+    onLogoutClick: () -> Unit
+) {
+    // 1. Observe the profile data
+    val profile by viewModel.userProfile.collectAsState()
+
+    // 2. Trigger the fetch once when the screen launches
+    LaunchedEffect(Unit) {
+        viewModel.fetchUserProfile()
+    }
+
     // Pulls your custom PlusJakartaSans font from the app theme
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
 
@@ -85,15 +122,17 @@ fun ProfileScreen(onLogoutClick: () -> Unit) { // Added parameter here
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // Replaced hardcoded name with dynamic state
             Text(
-                text = "Subhankar Sahoo",
+                text = profile?.fullName ?: "Loading...",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 color = TextDark,
                 fontFamily = appFont
             )
+            // Replaced hardcoded branch and semester with dynamic state
             Text(
-                text = "CSE • AI & ML",
+                text = "${profile?.department ?: "No Department"} • ${profile?.semester ?: "No Semester"}",
                 fontSize = 14.sp,
                 color = TextGray,
                 fontFamily = appFont
@@ -194,7 +233,7 @@ fun StatItem(count: String, label: String, appFont: FontFamily?) {
 }
 
 @Composable
-fun ProfileMenu(appFont: FontFamily?, onLogoutClick: () -> Unit) { // Added parameter here
+fun ProfileMenu(appFont: FontFamily?, onLogoutClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // Empty lambdas added for buttons we haven't wired up yet
         ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont) {}
@@ -219,14 +258,14 @@ fun ProfileMenuOption(
     title: String,
     appFont: FontFamily?,
     isDestructive: Boolean = false,
-    onClick: () -> Unit // Added parameter here
+    onClick: () -> Unit
 ) {
     val contentColor = if (isDestructive) Color(0xFFE53935) else TextDark
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { onClick() }, // Changed from /* Handle navigation */
+            .clickable { onClick() },
         shape = RoundedCornerShape(16.dp),
         color = CardSurface,
         shadowElevation = 1.dp

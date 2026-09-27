@@ -3,11 +3,16 @@ package com.subha.lofo.presentation.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
+import com.subha.lofo.domain.model.Profile
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.OTP
+import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -117,4 +122,29 @@ class AuthViewModel : ViewModel() {
                 }
             }
         }
+
+    // 1. Create a state holder for the profile
+    private val _userProfile = MutableStateFlow<Profile?>(null)
+    val userProfile: StateFlow<Profile?> = _userProfile.asStateFlow()
+
+    // 2. Fetch the profile from Supabase
+    fun fetchUserProfile() {
+        viewModelScope.launch {
+            try {
+                // 1. Prefix with SupabaseClient.client to access GoTrue Auth
+                val user = SupabaseClient.client.auth.currentUserOrNull()
+
+                if (user != null) {
+                    // 2. Prefix with SupabaseClient.client to access PostgREST
+                    val profile = SupabaseClient.client.from("profiles")
+                        .select { filter { eq("id", user.id) } }
+                        .decodeSingle<Profile>()
+
+                    _userProfile.value = profile
+                }
+            } catch (e: Exception) {
+                println("FETCH ERROR: ${e.message}")
+            }
+        }
+    }
     }
