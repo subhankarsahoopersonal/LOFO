@@ -9,7 +9,6 @@ import io.github.jan.supabase.auth.OtpType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
 class AuthViewModel : ViewModel() {
     private val supabase = SupabaseClient.client
 
@@ -57,5 +56,19 @@ class AuthViewModel : ViewModel() {
 
     fun isUserLoggedIn(): Boolean {
         return supabase.auth.currentUserOrNull() != null
+    }
+
+    fun logout(onComplete: () -> Unit) {
+        viewModelScope.launch {
+            try {
+                // Tell Supabase to invalidate the current session token
+                supabase.auth.signOut()
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                // Navigate back to the login screen regardless of network success
+                onComplete()
+            }
+        }
     }
 }

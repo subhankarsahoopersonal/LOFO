@@ -37,7 +37,7 @@ val CardSurface = Color(0xFFFFFFFF) // Crisp white for cards to pop against AppB
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfileScreen() {
+fun ProfileScreen(onLogoutClick: () -> Unit) { // Added parameter here
     // Pulls your custom PlusJakartaSans font from the app theme
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
 
@@ -105,7 +105,8 @@ fun ProfileScreen() {
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            ProfileMenu(appFont)
+            // Pass the action down to the menu
+            ProfileMenu(appFont = appFont, onLogoutClick = onLogoutClick)
 
             Spacer(modifier = Modifier.height(40.dp))
         }
@@ -193,25 +194,39 @@ fun StatItem(count: String, label: String, appFont: FontFamily?) {
 }
 
 @Composable
-fun ProfileMenu(appFont: FontFamily?) {
+fun ProfileMenu(appFont: FontFamily?, onLogoutClick: () -> Unit) { // Added parameter here
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont)
-        ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont)
-        ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont)
-        ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont)
-        // Set isDestructive to true to make the Log Out text turn red
-        ProfileMenuOption(icon = Icons.AutoMirrored.Filled.ExitToApp, title = "Log Out", appFont = appFont, isDestructive = true)
+        // Empty lambdas added for buttons we haven't wired up yet
+        ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont) {}
+        ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont) {}
+        ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont) {}
+        ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont) {}
+
+        // Pass the action to the Log Out button
+        ProfileMenuOption(
+            icon = Icons.AutoMirrored.Filled.ExitToApp,
+            title = "Log Out",
+            appFont = appFont,
+            isDestructive = true,
+            onClick = onLogoutClick
+        )
     }
 }
 
 @Composable
-fun ProfileMenuOption(icon: ImageVector, title: String, appFont: FontFamily?, isDestructive: Boolean = false) {
+fun ProfileMenuOption(
+    icon: ImageVector,
+    title: String,
+    appFont: FontFamily?,
+    isDestructive: Boolean = false,
+    onClick: () -> Unit // Added parameter here
+) {
     val contentColor = if (isDestructive) Color(0xFFE53935) else TextDark
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable { /* Handle navigation */ },
+            .clickable { onClick() }, // Changed from /* Handle navigation */
         shape = RoundedCornerShape(16.dp),
         color = CardSurface,
         shadowElevation = 1.dp

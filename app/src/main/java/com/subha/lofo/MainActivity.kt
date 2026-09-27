@@ -190,7 +190,18 @@ class MainActivity : ComponentActivity() {
                     }
 
                     composable("profile") {
-                        ProfileScreen()
+                        val authViewModel: AuthViewModel = viewModel()
+
+                        ProfileScreen(
+                            onLogoutClick = {
+                                authViewModel.logout {
+                                    // Navigate to email screen and wipe the history so the user can't press 'Back' to return to the feed
+                                    navController.navigate("email") {
+                                        popUpTo(0) { inclusive = true }
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
             }
