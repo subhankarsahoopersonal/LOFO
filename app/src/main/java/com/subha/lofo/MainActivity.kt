@@ -115,10 +115,17 @@ class MainActivity : ComponentActivity() {
                                 authViewModel.verifyOtp(
                                     email = userEmail,
                                     otp = code,
-                                    onSuccess = {
-                                        navController.navigate("profile_setup") {
-                                            // Prevent the user from hitting "back" to return to the OTP screen
-                                            popUpTo("email") { inclusive = true }
+                                    onSuccess = { hasProfile ->
+                                        if (hasProfile) {
+                                            // Returning user -> Go straight to Feed
+                                            navController.navigate("home") {
+                                                popUpTo(0) { inclusive = true } // Wipe backstack so they can't go back to login
+                                            }
+                                        } else {
+                                            // New user -> Go to Profile Setup
+                                            navController.navigate("profile_setup") {
+                                                popUpTo(0) { inclusive = true }
+                                            }
                                         }
                                     },
                                     onError = { errorMessage ->
