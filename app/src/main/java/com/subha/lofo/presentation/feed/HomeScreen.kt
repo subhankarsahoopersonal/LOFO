@@ -1,9 +1,22 @@
 package com.subha.lofo.presentation.feed
 
+// Domain Models
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -12,11 +25,28 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LocalMall
+import androidx.compose.material.icons.outlined.MoreHoriz
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,9 +65,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-// Domain Models
-import com.subha.lofo.domain.model.Post
-
 // --- Custom Color Palette from Mockup ---
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
@@ -46,13 +73,11 @@ val PrimaryBlue = Color(0xFF385EFA)
 val SearchBg = Color(0xFFFFFFFF)
 val DividerColor = Color(0xFFE5DCD0)
 
-// Tag Colors
+// Tag Colors (Removed Orange for Teammate)
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
 val TagGreenBg = Color(0xFFDFF5E8)
 val TagGreenText = Color(0xFF2EA667)
-val TagOrangeBg = Color(0xFFFCE6D5)
-val TagOrangeText = Color(0xFFD97245)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
@@ -63,7 +88,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
     // Added navigation callback
     onNavigateToCreatePost: () -> Unit,
-    onPostClick: (String) -> Unit, // Fixed typo: changed '.' to ','
+    onPostClick: (String) -> Unit,
     onNavigateToProfile: () -> Unit
 ) {
     // Collect the live data from Supabase
@@ -141,18 +166,16 @@ fun HomeScreen(
                 // Populate the feed with real data from Supabase
                 items(items = posts) { post ->
 
-                    // Dynamically assign tag colors based on category
+                    // Dynamically assign tag colors based on category (Removed Teammate case)
                     val tagBgColor = when (post.category) {
                         "Academic Help" -> TagPurpleBg
                         "Lost & Found" -> TagGreenBg
-                        "Teammate" -> TagOrangeBg
-                        else -> TagBlueBg
+                        else -> TagBlueBg // Fallback for General
                     }
                     val tagTextColor = when (post.category) {
                         "Academic Help" -> TagPurpleText
                         "Lost & Found" -> TagGreenText
-                        "Teammate" -> TagOrangeText
-                        else -> TagBlueText
+                        else -> TagBlueText // Fallback for General
                     }
 
                     val isLikedByMe = post.likes.any { it.userId == currentUserId }
@@ -266,7 +289,7 @@ fun CategoryChips() {
         item { Chip(text = "All", icon = null, isSelected = true) }
         item { Chip(text = "Academic Help", icon = Icons.Outlined.School, isSelected = false) }
         item { Chip(text = "Lost & Found", icon = Icons.Outlined.LocalMall, isSelected = false) }
-        item { Chip(text = "Teammate", icon = Icons.Outlined.Group, isSelected = false) }
+        // REMOVED THE TEAMMATE CHIP HERE
         item { Chip(text = "General", icon = Icons.Outlined.GridView, isSelected = false) }
     }
 }

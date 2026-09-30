@@ -1,15 +1,38 @@
 package com.subha.lofo.presentation.create_post
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -23,13 +46,11 @@ val PrimaryBlue = Color(0xFF385EFA)
 val SearchBg = Color(0xFFFFFFFF)
 val DividerColor = Color(0xFFE5DCD0)
 
-// Tag Colors
+// Tag Colors (Removed Orange for Teammate)
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
 val TagGreenBg = Color(0xFFDFF5E8)
 val TagGreenText = Color(0xFF2EA667)
-val TagOrangeBg = Color(0xFFFCE6D5)
-val TagOrangeText = Color(0xFFD97245)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
@@ -42,18 +63,18 @@ fun CreatePostScreen(
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
 
-    val categories = listOf("Academic", "Lost & Found", "Teammate", "General")
+    // Removed "Teammate" from the list of options
+    val categories = listOf("Academic", "Lost & Found", "General")
     var selectedCategory by remember { mutableStateOf(categories.first()) }
 
     // Grab the global Plus Jakarta Sans font
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
 
-    // Helper to map categories to your specific tag colors
+    // Helper to map categories to your specific tag colors (Removed Teammate case)
     fun getCategoryColors(category: String): Pair<Color, Color> {
         return when (category) {
             "Academic" -> TagBlueBg to TagBlueText
-            "Lost & Found" -> TagOrangeBg to TagOrangeText
-            "Teammate" -> TagPurpleBg to TagPurpleText
+            "Lost & Found" -> TagPurpleBg to TagPurpleText // Shifted purple up
             else -> TagGreenBg to TagGreenText // "General"
         }
     }
