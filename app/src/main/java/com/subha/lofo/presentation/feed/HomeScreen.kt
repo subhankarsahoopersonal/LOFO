@@ -3,11 +3,10 @@ package com.subha.lofo.presentation.feed
 // Domain Models
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,8 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -49,10 +48,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -69,7 +69,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 
-// --- Custom Color Palette from Mockup ---
+// --- Custom Color Palette ---
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
 val TextGray = Color(0xFF6E6E6E)
@@ -85,7 +85,24 @@ val TagGreenText = Color(0xFF2EA667)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+// OPTIMIZATION 1: The Immutable Iron Shield.
+// This forces Compose to skip ALL recompositions during a scroll.
+@Immutable
+data class PostUiModel(
+    val id: String,
+    val name: String,
+    val branchTime: String,
+    val category: String,
+    val tagBg: Color,
+    val tagText: Color,
+    val title: String,
+    val desc: String,
+    val likesCount: String,
+    val commentsCount: String,
+    val isLikedByMe: Boolean
+)
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
@@ -96,7 +113,6 @@ fun HomeScreen(
     val posts by viewModel.posts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
-
     val selectedCategory by viewModel.selectedCategory.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -112,11 +128,40 @@ fun HomeScreen(
         }
     }
 
-    val filteredPosts = if (selectedCategory == "All") {
-        posts
-    } else {
-        posts.filter { it.category == selectedCategory }
+    // OPTIMIZATION 2: Calculate everything ONCE upfront, never while scrolling.
+    val uiPosts = remember(posts, selectedCategory, currentUserId) {
+        val list = if (selectedCategory == "All") posts else posts.filter { it.category == selectedCategory }
+        list.map { post ->
+            val tagBg = when (post.category) {
+                "Academic", "Academic Help" -> TagPurpleBg
+                "Lost & Found" -> TagGreenBg
+                else -> TagBlueBg
+            }
+            val tagText = when (post.category) {
+                "Academic", "Academic Help" -> TagPurpleText
+                "Lost & Found" -> TagGreenText
+                else -> TagBlueText
+            }
+            PostUiModel(
+                id = post.id,
+                name = post.author?.fullName ?: "Anonymous",
+                branchTime = "Student • Just now",
+                category = post.category,
+                tagBg = tagBg,
+                tagText = tagText,
+                title = post.title,
+                desc = post.description,
+                likesCount = post.likes.size.toString(),
+                commentsCount = post.comments.size.toString(),
+                isLikedByMe = post.likes.any { it.userId == currentUserId }
+            )
+        }
     }
+
+    // Cache exact lambda references to prevent memory thrashing
+    val handlePostClick: (String) -> Unit = remember { { postId -> onPostClick(postId) } }
+    val handleLikeClick: (String) -> Unit = remember { { postId -> viewModel.toggleLike(postId) } }
+    val handleCategorySelect: (String) -> Unit = remember { { cat -> viewModel.setCategory(cat) } }
 
     Scaffold(
         containerColor = AppBeige,
@@ -132,94 +177,52 @@ fun HomeScreen(
             }
         }
     ) { paddingValues ->
-        CompositionLocalProvider(
-            LocalOverscrollConfiguration provides null
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
         ) {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
-            ) {
-                item { TopHeader(onNavigateToProfile = onNavigateToProfile) }
-                item { SearchBarSection() }
-
-                item {
+            // OPTIMIZATION 3: Bundled headers reduce LazyColumn index math
+            item(contentType = "Header") {
+                Column {
+                    TopHeader(onNavigateToProfile = onNavigateToProfile)
+                    SearchBarSection()
                     CategoryChips(
                         selectedCategory = selectedCategory,
-                        onCategorySelect = { viewModel.setCategory(it) }
+                        onCategorySelect = handleCategorySelect
                     )
                 }
+            }
 
-                if (isLoading) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(300.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            CircularProgressIndicator(color = PrimaryBlue)
-                        }
+            if (isLoading) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = PrimaryBlue)
                     }
-                } else if (filteredPosts.isEmpty()) {
-                    item {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(300.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (selectedCategory == "All") "No posts yet. Be the first to ask!" else "No posts in $selectedCategory.",
-                                color = TextGray,
-                                fontSize = 15.sp
-                            )
-                        }
+                }
+            } else if (uiPosts.isEmpty()) {
+                item {
+                    Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = if (selectedCategory == "All") "No posts yet. Be the first to ask!" else "No posts in $selectedCategory.",
+                            color = TextGray,
+                            fontSize = 15.sp
+                        )
                     }
-                } else {
-                    // NEW: Added a unique 'key' so Compose knows exactly how to animate the filtering
-                    items(
-                        items = filteredPosts,
-                        key = { post -> post.id }
-                    ) { post ->
-
-                        val tagBgColor = when (post.category) {
-                            "Academic", "Academic Help" -> TagPurpleBg
-                            "Lost & Found" -> TagGreenBg
-                            else -> TagBlueBg
-                        }
-                        val tagTextColor = when (post.category) {
-                            "Academic", "Academic Help" -> TagPurpleText
-                            "Lost & Found" -> TagGreenText
-                            else -> TagBlueText
-                        }
-
-                        val isLikedByMe = post.likes.any { it.userId == currentUserId }
-
-                        // NEW: Added animateItemPlacement() for smooth list shuffling
-                        Box(
-                            modifier = Modifier
-                                .animateItemPlacement(animationSpec = tween(400))
-                                .clickable { onPostClick(post.id) }
-                        ) {
-                            PostItem(
-                                name = post.author?.fullName ?: "Anonymous",
-                                branchTime = "Student • Just now",
-                                category = post.category,
-                                tagBg = tagBgColor,
-                                tagText = tagTextColor,
-                                title = post.title,
-                                desc = post.description,
-                                likes = "${post.likes.size}",
-                                comments = "${post.comments.size}",
-                                isLikedByMe = isLikedByMe,
-                                onLikeClick = {
-                                    viewModel.toggleLike(post.id)
-                                }
-                            )
-                        }
-                    }
+                }
+            } else {
+                items(
+                    items = uiPosts,
+                    key = { it.id },
+                    contentType = { "PostItem" }
+                ) { post ->
+                    // Skips recomposition entirely because PostUiModel is @Immutable
+                    PostItem(
+                        post = post,
+                        onPostClick = handlePostClick,
+                        onLikeClick = handleLikeClick
+                    )
                 }
             }
         }
@@ -229,15 +232,11 @@ fun HomeScreen(
 @Composable
 fun TopHeader(onNavigateToProfile: () -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier
-            .weight(1f)
-            .padding(end = 16.dp)) {
+        Column(modifier = Modifier.weight(1f).padding(end = 16.dp)) {
             Text(
                 text = buildAnnotatedString {
                     withStyle(style = SpanStyle(color = TextDark)) { append("LO&") }
@@ -259,20 +258,11 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .background(PrimaryBlue, CircleShape)
-                        .align(Alignment.TopEnd)
-                )
+                Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
             }
             Spacer(modifier = Modifier.width(16.dp))
             IconButton(onClick = onNavigateToProfile) {
-                Icon(
-                    imageVector = Icons.Outlined.PersonOutline,
-                    contentDescription = "Profile",
-                    tint = TextDark
-                )
+                Icon(Icons.Outlined.PersonOutline, contentDescription = "Profile", tint = TextDark)
             }
         }
     }
@@ -306,28 +296,32 @@ fun CategoryChips(
     selectedCategory: String,
     onCategorySelect: (String) -> Unit
 ) {
-    LazyRow(
-        contentPadding = PaddingValues(horizontal = 20.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        modifier = Modifier.padding(bottom = 24.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(bottom = 24.dp)
     ) {
-        item { Chip(text = "All", icon = null, isSelected = selectedCategory == "All", onClick = { onCategorySelect("All") }) }
-        item { Chip(text = "Academic", icon = Icons.Outlined.School, isSelected = selectedCategory == "Academic", onClick = { onCategorySelect("Academic") }) }
-        item { Chip(text = "Lost & Found", icon = Icons.Outlined.LocalMall, isSelected = selectedCategory == "Lost & Found", onClick = { onCategorySelect("Lost & Found") }) }
-        item { Chip(text = "General", icon = Icons.Outlined.GridView, isSelected = selectedCategory == "General", onClick = { onCategorySelect("General") }) }
+        Spacer(modifier = Modifier.width(20.dp))
+        Chip(text = "All", icon = null, isSelected = selectedCategory == "All", onClick = { onCategorySelect("All") })
+        Spacer(modifier = Modifier.width(10.dp))
+        Chip(text = "Academic", icon = Icons.Outlined.School, isSelected = selectedCategory == "Academic", onClick = { onCategorySelect("Academic") })
+        Spacer(modifier = Modifier.width(10.dp))
+        Chip(text = "Lost & Found", icon = Icons.Outlined.LocalMall, isSelected = selectedCategory == "Lost & Found", onClick = { onCategorySelect("Lost & Found") })
+        Spacer(modifier = Modifier.width(10.dp))
+        Chip(text = "General", icon = Icons.Outlined.GridView, isSelected = selectedCategory == "General", onClick = { onCategorySelect("General") })
+        Spacer(modifier = Modifier.width(20.dp))
     }
 }
 
 @Composable
 fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> Unit) {
-    // NEW: Smoothly animate the background color
     val animatedBgColor by animateColorAsState(
         targetValue = if (isSelected) PrimaryBlue else Color.Transparent,
         animationSpec = tween(300),
         label = "chipBgColor"
     )
 
-    // NEW: Smoothly animate the text and icon color
     val animatedContentColor by animateColorAsState(
         targetValue = if (isSelected) Color.White else TextDark,
         animationSpec = tween(300),
@@ -338,7 +332,7 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
             .clickable { onClick() }
-            .background(color = animatedBgColor) // Use animated color
+            .background(color = animatedBgColor)
             .border(
                 width = 1.dp,
                 color = if (isSelected) Color.Transparent else DividerColor,
@@ -351,100 +345,96 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = animatedContentColor, // Use animated color
+                tint = animatedContentColor,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(
             text = text,
-            color = animatedContentColor, // Use animated color
+            color = animatedContentColor,
             fontSize = 14.sp,
             fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
         )
     }
 }
 
+// OPTIMIZATION 4: Completely flattened architecture. Reads only primitives.
 @Composable
 fun PostItem(
-    name: String, branchTime: String,
-    category: String, tagBg: Color, tagText: Color,
-    title: String, desc: String,
-    likes: String, comments: String,
-    isLikedByMe: Boolean = false,
-    onLikeClick: () -> Unit = {},
-    contentLayout: @Composable (() -> Unit)? = null
+    post: PostUiModel,
+    onPostClick: (String) -> Unit,
+    onLikeClick: (String) -> Unit
 ) {
-    Column(modifier = Modifier
-        .fillMaxWidth()
-        .padding(horizontal = 20.dp, vertical = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Box(modifier = Modifier
-                .size(44.dp)
-                .background(Color.Gray, CircleShape))
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(text = name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
-                Text(text = branchTime, fontSize = 13.sp, color = TextGray)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { onPostClick(post.id) }
+                .padding(horizontal = 20.dp, vertical = 12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Box(modifier = Modifier.size(44.dp).background(Color.Gray, CircleShape))
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(text = post.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                    Text(text = post.branchTime, fontSize = 13.sp, color = TextGray)
+                }
+                Box(
+                    modifier = Modifier
+                        .background(post.tagBg, RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(text = post.category, color = post.tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Icon(Icons.Outlined.MoreHoriz, contentDescription = "More", tint = TextDark)
             }
-            Box(
-                modifier = Modifier
-                    .background(tagBg, RoundedCornerShape(12.dp))
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            ) {
-                Text(text = category, color = tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (post.title.isNotEmpty()) {
+                Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                Spacer(modifier = Modifier.height(4.dp))
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            Icon(Icons.Outlined.MoreHoriz, contentDescription = "More", tint = TextDark)
+            if (post.desc.isNotEmpty()) {
+                Text(text = post.desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { onLikeClick(post.id) }
+                ) {
+                    Icon(
+                        imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (post.isLikedByMe) Color.Red else TextDark,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp)
+                }
+                Spacer(modifier = Modifier.width(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp)
+                }
+                Spacer(modifier = Modifier.width(24.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = "Share", color = TextDark, fontSize = 15.sp)
+                }
+                Spacer(modifier = Modifier.weight(1f))
+                Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmark", tint = TextDark, modifier = Modifier.size(24.dp))
+            }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
-
-        if (contentLayout != null) {
-            contentLayout()
-        } else {
-            if (title.isNotEmpty()) {
-                Text(text = title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            if (desc.isNotEmpty()) {
-                Text(text = desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { onLikeClick() }
-            ) {
-                Icon(
-                    imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Like",
-                    tint = if (isLikedByMe) Color.Red else TextDark,
-                    modifier = Modifier.size(22.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = likes, color = if (isLikedByMe) Color.Red else TextDark, fontSize = 15.sp)
-            }
-            Spacer(modifier = Modifier.width(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = comments, color = TextDark, fontSize = 15.sp)
-            }
-            Spacer(modifier = Modifier.width(24.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = "Share", color = TextDark, fontSize = 15.sp)
-            }
-            Spacer(modifier = Modifier.weight(1f))
-            Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmark", tint = TextDark, modifier = Modifier.size(24.dp))
-        }
+        HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
     }
-
-    Spacer(modifier = Modifier.height(12.dp))
-    HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
 }
