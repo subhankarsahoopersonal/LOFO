@@ -69,12 +69,13 @@ class MainActivity : ComponentActivity() {
                     composable("splash") {
                         SplashScreen(
                             onTimeout = {
-                                // 1. Check if the user is already authenticated
-                                val startScreen = if (authViewModel.isUserLoggedIn()) "home" else "email"
+                                // Ask the ViewModel to await Supabase initialization
+                                authViewModel.checkAuthStatus { isLoggedIn ->
+                                    val startScreen = if (isLoggedIn) "home" else "email"
 
-                                // 2. Navigate dynamically based on their status
-                                navController.navigate(startScreen) {
-                                    popUpTo("splash") { inclusive = true }
+                                    navController.navigate(startScreen) {
+                                        popUpTo("splash") { inclusive = true }
+                                    }
                                 }
                             }
                         )

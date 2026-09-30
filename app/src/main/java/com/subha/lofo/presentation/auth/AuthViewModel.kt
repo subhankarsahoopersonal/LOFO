@@ -72,8 +72,19 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    fun isUserLoggedIn(): Boolean {
-        return supabase.auth.currentUserOrNull() != null
+    fun checkAuthStatus(onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            try {
+                // 1. Wait for Supabase to load the disk session & refresh the token!
+                SupabaseClient.client.auth.awaitInitialization()
+
+                // 2. Now it is completely safe to check the status
+                val isLoggedIn = SupabaseClient.client.auth.currentUserOrNull() != null
+                onResult(isLoggedIn)
+            } catch (e: Exception) {
+                onResult(false)
+            }
+        }
     }
 
     fun logout(onComplete: () -> Unit) {
