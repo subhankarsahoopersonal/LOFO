@@ -50,9 +50,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -61,15 +63,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 // --- Custom Color Palette ---
@@ -115,22 +115,25 @@ fun HomeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
-    val searchQuery by viewModel.searchQuery.collectAsState() // NEW
+    val searchQuery by viewModel.searchQuery.collectAsState()
 
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.fetchPosts()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
+    // 1. REMOVED the DisposableEffect that triggered on ON_RESUME
+
+    // 2. NEW: Setup the Pull-to-Refresh state
+    val pullToRefreshState = rememberPullToRefreshState()
+
+    if (pullToRefreshState.isRefreshing) {
+        LaunchedEffect(true) {
+            viewModel.fetchPosts()
         }
     }
 
-    // NEW: Added searchQuery to the remember block and built the filtering engine
+    LaunchedEffect(isLoading) {
+        if (!isLoading) {
+            pullToRefreshState.endRefresh()
+        }
+    }
+
     val uiPosts = remember(posts, selectedCategory, currentUserId, searchQuery) {
         val query = searchQuery.trim().lowercase()
 
@@ -139,7 +142,6 @@ fun HomeScreen(
             val matchesSearch = if (query.isEmpty()) {
                 true
             } else {
-                // Checks Title, Description, Category, Full Name, and Registration Number!
                 post.title.lowercase().contains(query) ||
                         post.description.lowercase().contains(query) ||
                         post.category.lowercase().contains(query) ||
@@ -182,7 +184,7 @@ fun HomeScreen(
     val handlePostClick: (String) -> Unit = remember { { postId -> onPostClick(postId) } }
     val handleLikeClick: (String) -> Unit = remember { { postId -> viewModel.toggleLike(postId) } }
     val handleCategorySelect: (String) -> Unit = remember { { cat -> viewModel.setCategory(cat) } }
-    val handleSearchQuery: (String) -> Unit = remember { { text -> viewModel.updateSearchQuery(text) } } // NEW
+    val handleSearchQuery: (String) -> Unit = remember { { text -> viewModel.updateSearchQuery(text) } }
 
     Scaffold(
         containerColor = AppBeige,
@@ -198,57 +200,72 @@ fun HomeScreen(
             }
         }
     ) { paddingValues ->
-        LazyColumn(
+        // 3. NEW: Wrapped the LazyColumn in a Box with the nestedScroll modifier
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
+                .padding(paddingValues)
+                .nestedScroll(pullToRefreshState.nestedScrollConnection)
         ) {
-            item(contentType = "Header") {
-                Column {
-                    TopHeader(onNavigateToProfile = onNavigateToProfile)
-                    SearchBarSection(
-                        searchQuery = searchQuery,
-                        onSearchQueryChange = handleSearchQuery
-                    )
-                    CategoryChips(
-                        selectedCategory = selectedCategory,
-                        onCategorySelect = handleCategorySelect
-                    )
-                }
-            }
-
-            if (isLoading) {
-                item {
-                    Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = PrimaryBlue)
-                    }
-                }
-            } else if (uiPosts.isEmpty()) {
-                item {
-                    Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (searchQuery.isNotEmpty()) "No results found for '$searchQuery'"
-                            else if (selectedCategory == "All") "No posts yet. Be the first to ask!"
-                            else "No posts in $selectedCategory.",
-                            color = TextGray,
-                            fontSize = 15.sp
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
+            ) {
+                item(contentType = "Header") {
+                    Column {
+                        TopHeader(onNavigateToProfile = onNavigateToProfile)
+                        SearchBarSection(
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = handleSearchQuery
+                        )
+                        CategoryChips(
+                            selectedCategory = selectedCategory,
+                            onCategorySelect = handleCategorySelect
                         )
                     }
                 }
-            } else {
-                items(
-                    items = uiPosts,
-                    key = { it.id },
-                    contentType = { "PostItem" }
-                ) { post ->
-                    PostItem(
-                        post = post,
-                        onPostClick = handlePostClick,
-                        onLikeClick = handleLikeClick
-                    )
+
+                // 4. NEW: Smart loading. Only show big center spinner if the feed is totally empty
+                if (isLoading && uiPosts.isEmpty()) {
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(color = PrimaryBlue)
+                        }
+                    }
+                } else if (uiPosts.isEmpty() && !isLoading) {
+                    item {
+                        Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (searchQuery.isNotEmpty()) "No results found for '$searchQuery'"
+                                else if (selectedCategory == "All") "No posts yet. Be the first to ask!"
+                                else "No posts in $selectedCategory.",
+                                color = TextGray,
+                                fontSize = 15.sp
+                            )
+                        }
+                    }
+                } else {
+                    items(
+                        items = uiPosts,
+                        key = { it.id },
+                        contentType = { "PostItem" }
+                    ) { post ->
+                        PostItem(
+                            post = post,
+                            onPostClick = handlePostClick,
+                            onLikeClick = handleLikeClick
+                        )
+                    }
                 }
             }
+
+            // 5. NEW: Add the actual Pull-to-Refresh Indicator at the top of the screen
+            PullToRefreshContainer(
+                state = pullToRefreshState,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = Color.White,
+                contentColor = PrimaryBlue
+            )
         }
     }
 }
@@ -292,7 +309,6 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
     }
 }
 
-// NEW: Search bar now takes real input and changes dynamically
 @Composable
 fun SearchBarSection(
     searchQuery: String,
@@ -327,7 +343,6 @@ fun SearchBarSection(
             )
         }
 
-        // Show a clear button (X) when typing, else show the filter icon
         if (searchQuery.isNotEmpty()) {
             Icon(
                 imageVector = Icons.Outlined.Close,
