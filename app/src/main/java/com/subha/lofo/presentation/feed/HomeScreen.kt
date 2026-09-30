@@ -1,6 +1,8 @@
 package com.subha.lofo.presentation.feed
 
 // Domain Models
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,12 +47,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
@@ -81,7 +82,7 @@ val TagGreenText = Color(0xFF2EA667)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
     // Inject the ViewModel here
@@ -124,78 +125,83 @@ fun HomeScreen(
             }
         }
     ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
+        // THIS disables the vertical stretching/overscroll effect
+        CompositionLocalProvider(
+            LocalOverscrollConfiguration provides null
         ) {
-            // Static Headers - Passing the profile navigation action
-            item { TopHeader(onNavigateToProfile = onNavigateToProfile) }
-            item { SearchBarSection() }
-            item { CategoryChips() }
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
+            ) {
+                // Static Headers - Passing the profile navigation action
+                item { TopHeader(onNavigateToProfile = onNavigateToProfile) }
+                item { SearchBarSection() }
+                item { CategoryChips() }
 
-            // Handle Dynamic States (Loading, Empty, and Feed)
-            if (isLoading) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(300.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = PrimaryBlue)
+                // Handle Dynamic States (Loading, Empty, and Feed)
+                if (isLoading) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(300.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = PrimaryBlue)
+                        }
                     }
-                }
-            } else if (posts.isEmpty()) {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(300.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No posts yet. Be the first to ask!",
-                            color = TextGray,
-                            fontSize = 15.sp
-                        )
+                } else if (posts.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(300.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "No posts yet. Be the first to ask!",
+                                color = TextGray,
+                                fontSize = 15.sp
+                            )
+                        }
                     }
-                }
-            } else {
-                // Populate the feed with real data from Supabase
-                items(items = posts) { post ->
+                } else {
+                    // Populate the feed with real data from Supabase
+                    items(items = posts) { post ->
 
-                    // Dynamically assign tag colors based on category (Removed Teammate case)
-                    val tagBgColor = when (post.category) {
-                        "Academic Help" -> TagPurpleBg
-                        "Lost & Found" -> TagGreenBg
-                        else -> TagBlueBg // Fallback for General
-                    }
-                    val tagTextColor = when (post.category) {
-                        "Academic Help" -> TagPurpleText
-                        "Lost & Found" -> TagGreenText
-                        else -> TagBlueText // Fallback for General
-                    }
+                        // Dynamically assign tag colors based on category (Removed Teammate case)
+                        val tagBgColor = when (post.category) {
+                            "Academic Help" -> TagPurpleBg
+                            "Lost & Found" -> TagGreenBg
+                            else -> TagBlueBg // Fallback for General
+                        }
+                        val tagTextColor = when (post.category) {
+                            "Academic Help" -> TagPurpleText
+                            "Lost & Found" -> TagGreenText
+                            else -> TagBlueText // Fallback for General
+                        }
 
-                    val isLikedByMe = post.likes.any { it.userId == currentUserId }
+                        val isLikedByMe = post.likes.any { it.userId == currentUserId }
 
-                    Box(modifier = Modifier.clickable { onPostClick(post.id) }) {
-                        PostItem(
-                            name = post.author?.fullName ?: "Anonymous",
-                            branchTime = "Student • Just now",
-                            category = post.category,
-                            tagBg = tagBgColor,
-                            tagText = tagTextColor,
-                            title = post.title,
-                            desc = post.description,
-                            likes = "${post.likes.size}",
-                            comments = "${post.comments.size}",
-                            isLikedByMe = isLikedByMe,
-                            onLikeClick = {
-                                viewModel.toggleLike(post.id)
-                            }
-                        )
+                        Box(modifier = Modifier.clickable { onPostClick(post.id) }) {
+                            PostItem(
+                                name = post.author?.fullName ?: "Anonymous",
+                                branchTime = "Student • Just now",
+                                category = post.category,
+                                tagBg = tagBgColor,
+                                tagText = tagTextColor,
+                                title = post.title,
+                                desc = post.description,
+                                likes = "${post.likes.size}",
+                                comments = "${post.comments.size}",
+                                isLikedByMe = isLikedByMe,
+                                onLikeClick = {
+                                    viewModel.toggleLike(post.id)
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -414,46 +420,4 @@ fun PostItem(
     // Thin divider between posts
     Spacer(modifier = Modifier.height(12.dp))
     HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
-}
-
-// Custom Layout for Post 1 (DSA Notes)
-@Composable
-fun DoubleImageMockup() {
-    Column {
-        Text("Can anyone share notes for DSA Unit 2?", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
-        Spacer(modifier = Modifier.height(4.dp))
-        Text("Would be really helpful! Thanks in advance 🙏", fontSize = 15.sp, color = TextDark)
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(modifier = Modifier
-            .fillMaxWidth()
-            .height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.LightGray))
-            Box(modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color.LightGray))
-        }
-    }
-}
-
-// Custom Layout for Post 2 (AirPods)
-@Composable
-fun SideImageMockup() {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        Box(modifier = Modifier
-            .size(80.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.LightGray))
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text("Lost my AirPods near the library!", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
-            Spacer(modifier = Modifier.height(4.dp))
-            Text("If anyone finds it, please DM me. It has a small black cover. Thanks! 😊", fontSize = 15.sp, color = TextDark, lineHeight = 20.sp)
-        }
-    }
 }
