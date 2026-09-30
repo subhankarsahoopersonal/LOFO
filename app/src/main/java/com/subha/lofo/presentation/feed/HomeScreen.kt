@@ -53,6 +53,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.SpanStyle
@@ -74,7 +75,7 @@ val PrimaryBlue = Color(0xFF385EFA)
 val SearchBg = Color(0xFFFFFFFF)
 val DividerColor = Color(0xFFE5DCD0)
 
-// Tag Colors (Removed Orange for Teammate)
+// Tag Colors
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
 val TagGreenBg = Color(0xFFDFF5E8)
@@ -85,19 +86,18 @@ val TagBlueText = Color(0xFF4980F0)
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun HomeScreen(
-    // Inject the ViewModel here
     viewModel: HomeViewModel = viewModel(),
-    // Added navigation callback
     onNavigateToCreatePost: () -> Unit,
     onPostClick: (String) -> Unit,
     onNavigateToProfile: () -> Unit
 ) {
-    // Collect the live data from Supabase
     val posts by viewModel.posts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
 
-    // Refresh data every time the screen is displayed (e.g., returning from post details)
+    // NEW: Observe the selected category
+    val selectedCategory by viewModel.selectedCategory.collectAsState()
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -111,11 +111,18 @@ fun HomeScreen(
         }
     }
 
+    // NEW: Filter the posts based on the selected tab!
+    val filteredPosts = if (selectedCategory == "All") {
+        posts
+    } else {
+        posts.filter { it.category == selectedCategory }
+    }
+
     Scaffold(
         containerColor = AppBeige,
         floatingActionButton = {
             FloatingActionButton(
-                onClick = onNavigateToCreatePost, // Wired up the navigation here
+                onClick = onNavigateToCreatePost,
                 containerColor = PrimaryBlue,
                 contentColor = Color.White,
                 shape = CircleShape,
@@ -125,7 +132,6 @@ fun HomeScreen(
             }
         }
     ) { paddingValues ->
-        // THIS disables the vertical stretching/overscroll effect
         CompositionLocalProvider(
             LocalOverscrollConfiguration provides null
         ) {
@@ -135,12 +141,17 @@ fun HomeScreen(
                     .padding(paddingValues),
                 contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
             ) {
-                // Static Headers - Passing the profile navigation action
                 item { TopHeader(onNavigateToProfile = onNavigateToProfile) }
                 item { SearchBarSection() }
-                item { CategoryChips() }
 
-                // Handle Dynamic States (Loading, Empty, and Feed)
+                // Pass the current state and click handler down to the chips
+                item {
+                    CategoryChips(
+                        selectedCategory = selectedCategory,
+                        onCategorySelect = { viewModel.setCategory(it) }
+                    )
+                }
+
                 if (isLoading) {
                     item {
                         Box(
@@ -152,7 +163,7 @@ fun HomeScreen(
                             CircularProgressIndicator(color = PrimaryBlue)
                         }
                     }
-                } else if (posts.isEmpty()) {
+                } else if (filteredPosts.isEmpty()) { // Check if the FILTERED list is empty
                     item {
                         Box(
                             modifier = Modifier
@@ -161,26 +172,25 @@ fun HomeScreen(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = "No posts yet. Be the first to ask!",
+                                text = if (selectedCategory == "All") "No posts yet. Be the first to ask!" else "No posts in $selectedCategory.",
                                 color = TextGray,
                                 fontSize = 15.sp
                             )
                         }
                     }
                 } else {
-                    // Populate the feed with real data from Supabase
-                    items(items = posts) { post ->
+                    // Use filteredPosts here instead of posts
+                    items(items = filteredPosts) { post ->
 
-                        // Dynamically assign tag colors based on category (Removed Teammate case)
                         val tagBgColor = when (post.category) {
-                            "Academic Help" -> TagPurpleBg
+                            "Academic", "Academic Help" -> TagPurpleBg
                             "Lost & Found" -> TagGreenBg
-                            else -> TagBlueBg // Fallback for General
+                            else -> TagBlueBg
                         }
                         val tagTextColor = when (post.category) {
-                            "Academic Help" -> TagPurpleText
+                            "Academic", "Academic Help" -> TagPurpleText
                             "Lost & Found" -> TagGreenText
-                            else -> TagBlueText // Fallback for General
+                            else -> TagBlueText
                         }
 
                         val isLikedByMe = post.likes.any { it.userId == currentUserId }
@@ -211,6 +221,7 @@ fun HomeScreen(
 
 @Composable
 fun TopHeader(onNavigateToProfile: () -> Unit) {
+    // ... No changes here ...
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -250,7 +261,6 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
                 )
             }
             Spacer(modifier = Modifier.width(16.dp))
-            // Replaced the empty Gray Box with the actionable Profile IconButton
             IconButton(onClick = onNavigateToProfile) {
                 Icon(
                     imageVector = Icons.Outlined.PersonOutline,
@@ -264,6 +274,7 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
 
 @Composable
 fun SearchBarSection() {
+    // ... No changes here ...
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -285,28 +296,33 @@ fun SearchBarSection() {
     }
 }
 
+// NEW: Accept state and click events
 @Composable
-fun CategoryChips() {
+fun CategoryChips(
+    selectedCategory: String,
+    onCategorySelect: (String) -> Unit
+) {
     LazyRow(
         contentPadding = PaddingValues(horizontal = 20.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier.padding(bottom = 24.dp)
     ) {
-        item { Chip(text = "All", icon = null, isSelected = true) }
-        item { Chip(text = "Academic Help", icon = Icons.Outlined.School, isSelected = false) }
-        item { Chip(text = "Lost & Found", icon = Icons.Outlined.LocalMall, isSelected = false) }
-        // REMOVED THE TEAMMATE CHIP HERE
-        item { Chip(text = "General", icon = Icons.Outlined.GridView, isSelected = false) }
+        item { Chip(text = "All", icon = null, isSelected = selectedCategory == "All", onClick = { onCategorySelect("All") }) }
+        item { Chip(text = "Academic", icon = Icons.Outlined.School, isSelected = selectedCategory == "Academic", onClick = { onCategorySelect("Academic") }) }
+        item { Chip(text = "Lost & Found", icon = Icons.Outlined.LocalMall, isSelected = selectedCategory == "Lost & Found", onClick = { onCategorySelect("Lost & Found") }) }
+        item { Chip(text = "General", icon = Icons.Outlined.GridView, isSelected = selectedCategory == "General", onClick = { onCategorySelect("General") }) }
     }
 }
 
+// NEW: Added onClick logic and wrapped with a clip so the click ripple is rounded
 @Composable
-fun Chip(text: String, icon: ImageVector?, isSelected: Boolean) {
+fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable { onClick() }
             .background(
-                color = if (isSelected) PrimaryBlue else Color.Transparent,
-                shape = RoundedCornerShape(20.dp)
+                color = if (isSelected) PrimaryBlue else Color.Transparent
             )
             .border(
                 width = 1.dp,
@@ -320,7 +336,7 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = TextDark,
+                tint = if (isSelected) Color.White else TextDark,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
@@ -341,13 +357,13 @@ fun PostItem(
     title: String, desc: String,
     likes: String, comments: String,
     isLikedByMe: Boolean = false,
-    onLikeClick: () -> Unit = {}, // ADD THIS
+    onLikeClick: () -> Unit = {},
     contentLayout: @Composable (() -> Unit)? = null
 ) {
+    // ... No changes here ...
     Column(modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp, vertical = 12.dp)) {
-        // Header
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Box(modifier = Modifier
                 .size(44.dp)
@@ -370,7 +386,6 @@ fun PostItem(
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Body Content
         if (contentLayout != null) {
             contentLayout()
         } else {
@@ -385,11 +400,10 @@ fun PostItem(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Footer Actions
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { onLikeClick() } // Add clickable here
+                modifier = Modifier.clickable { onLikeClick() }
             ) {
                 Icon(
                     imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
@@ -417,7 +431,6 @@ fun PostItem(
         }
     }
 
-    // Thin divider between posts
     Spacer(modifier = Modifier.height(12.dp))
     HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
 }
