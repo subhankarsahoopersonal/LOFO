@@ -1,6 +1,8 @@
 package com.subha.lofo.presentation.feed
 
 // Domain Models
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
@@ -95,7 +97,6 @@ fun HomeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
 
-    // NEW: Observe the selected category
     val selectedCategory by viewModel.selectedCategory.collectAsState()
 
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -111,7 +112,6 @@ fun HomeScreen(
         }
     }
 
-    // NEW: Filter the posts based on the selected tab!
     val filteredPosts = if (selectedCategory == "All") {
         posts
     } else {
@@ -144,7 +144,6 @@ fun HomeScreen(
                 item { TopHeader(onNavigateToProfile = onNavigateToProfile) }
                 item { SearchBarSection() }
 
-                // Pass the current state and click handler down to the chips
                 item {
                     CategoryChips(
                         selectedCategory = selectedCategory,
@@ -163,7 +162,7 @@ fun HomeScreen(
                             CircularProgressIndicator(color = PrimaryBlue)
                         }
                     }
-                } else if (filteredPosts.isEmpty()) { // Check if the FILTERED list is empty
+                } else if (filteredPosts.isEmpty()) {
                     item {
                         Box(
                             modifier = Modifier
@@ -179,8 +178,11 @@ fun HomeScreen(
                         }
                     }
                 } else {
-                    // Use filteredPosts here instead of posts
-                    items(items = filteredPosts) { post ->
+                    // NEW: Added a unique 'key' so Compose knows exactly how to animate the filtering
+                    items(
+                        items = filteredPosts,
+                        key = { post -> post.id }
+                    ) { post ->
 
                         val tagBgColor = when (post.category) {
                             "Academic", "Academic Help" -> TagPurpleBg
@@ -195,7 +197,12 @@ fun HomeScreen(
 
                         val isLikedByMe = post.likes.any { it.userId == currentUserId }
 
-                        Box(modifier = Modifier.clickable { onPostClick(post.id) }) {
+                        // NEW: Added animateItemPlacement() for smooth list shuffling
+                        Box(
+                            modifier = Modifier
+                                .animateItemPlacement(animationSpec = tween(400))
+                                .clickable { onPostClick(post.id) }
+                        ) {
                             PostItem(
                                 name = post.author?.fullName ?: "Anonymous",
                                 branchTime = "Student • Just now",
@@ -221,7 +228,6 @@ fun HomeScreen(
 
 @Composable
 fun TopHeader(onNavigateToProfile: () -> Unit) {
-    // ... No changes here ...
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -274,7 +280,6 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
 
 @Composable
 fun SearchBarSection() {
-    // ... No changes here ...
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -296,7 +301,6 @@ fun SearchBarSection() {
     }
 }
 
-// NEW: Accept state and click events
 @Composable
 fun CategoryChips(
     selectedCategory: String,
@@ -314,16 +318,27 @@ fun CategoryChips(
     }
 }
 
-// NEW: Added onClick logic and wrapped with a clip so the click ripple is rounded
 @Composable
 fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> Unit) {
+    // NEW: Smoothly animate the background color
+    val animatedBgColor by animateColorAsState(
+        targetValue = if (isSelected) PrimaryBlue else Color.Transparent,
+        animationSpec = tween(300),
+        label = "chipBgColor"
+    )
+
+    // NEW: Smoothly animate the text and icon color
+    val animatedContentColor by animateColorAsState(
+        targetValue = if (isSelected) Color.White else TextDark,
+        animationSpec = tween(300),
+        label = "chipContentColor"
+    )
+
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(20.dp))
             .clickable { onClick() }
-            .background(
-                color = if (isSelected) PrimaryBlue else Color.Transparent
-            )
+            .background(color = animatedBgColor) // Use animated color
             .border(
                 width = 1.dp,
                 color = if (isSelected) Color.Transparent else DividerColor,
@@ -336,14 +351,14 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (isSelected) Color.White else TextDark,
+                tint = animatedContentColor, // Use animated color
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
         }
         Text(
             text = text,
-            color = if (isSelected) Color.White else TextDark,
+            color = animatedContentColor, // Use animated color
             fontSize = 14.sp,
             fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
         )
@@ -360,7 +375,6 @@ fun PostItem(
     onLikeClick: () -> Unit = {},
     contentLayout: @Composable (() -> Unit)? = null
 ) {
-    // ... No changes here ...
     Column(modifier = Modifier
         .fillMaxWidth()
         .padding(horizontal = 20.dp, vertical = 12.dp)) {
