@@ -85,8 +85,6 @@ val TagGreenText = Color(0xFF2EA667)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
-// OPTIMIZATION 1: The Immutable Iron Shield.
-// This forces Compose to skip ALL recompositions during a scroll.
 @Immutable
 data class PostUiModel(
     val id: String,
@@ -128,7 +126,6 @@ fun HomeScreen(
         }
     }
 
-    // OPTIMIZATION 2: Calculate everything ONCE upfront, never while scrolling.
     val uiPosts = remember(posts, selectedCategory, currentUserId) {
         val list = if (selectedCategory == "All") posts else posts.filter { it.category == selectedCategory }
         list.map { post ->
@@ -142,10 +139,14 @@ fun HomeScreen(
                 "Lost & Found" -> TagGreenText
                 else -> TagBlueText
             }
+
+            // NEW: Safely pull the registration number, defaulting to "Student" if it's missing for some reason
+            val regNumber = post.author?.registrationNumber ?: "Student"
+
             PostUiModel(
                 id = post.id,
                 name = post.author?.fullName ?: "Anonymous",
-                branchTime = "Student • Just now",
+                branchTime = "$regNumber • Just now", // INJECTED HERE
                 category = post.category,
                 tagBg = tagBg,
                 tagText = tagText,
@@ -158,7 +159,6 @@ fun HomeScreen(
         }
     }
 
-    // Cache exact lambda references to prevent memory thrashing
     val handlePostClick: (String) -> Unit = remember { { postId -> onPostClick(postId) } }
     val handleLikeClick: (String) -> Unit = remember { { postId -> viewModel.toggleLike(postId) } }
     val handleCategorySelect: (String) -> Unit = remember { { cat -> viewModel.setCategory(cat) } }
@@ -183,7 +183,6 @@ fun HomeScreen(
                 .padding(paddingValues),
             contentPadding = PaddingValues(top = 24.dp, bottom = 100.dp)
         ) {
-            // OPTIMIZATION 3: Bundled headers reduce LazyColumn index math
             item(contentType = "Header") {
                 Column {
                     TopHeader(onNavigateToProfile = onNavigateToProfile)
@@ -217,7 +216,6 @@ fun HomeScreen(
                     key = { it.id },
                     contentType = { "PostItem" }
                 ) { post ->
-                    // Skips recomposition entirely because PostUiModel is @Immutable
                     PostItem(
                         post = post,
                         onPostClick = handlePostClick,
@@ -359,7 +357,6 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
     }
 }
 
-// OPTIMIZATION 4: Completely flattened architecture. Reads only primitives.
 @Composable
 fun PostItem(
     post: PostUiModel,
