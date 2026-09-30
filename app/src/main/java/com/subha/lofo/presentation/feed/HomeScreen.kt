@@ -71,6 +71,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.time.Duration
+import java.time.Instant
 
 // --- Custom Color Palette ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -103,6 +105,36 @@ data class PostUiModel(
     val isLikedByMe: Boolean
 )
 
+// NEW: Helper function to calculate relative time from Supabase Timestamp
+fun getTimeAgo(createdAt: String?): String {
+    if (createdAt.isNullOrEmpty()) return "Just now"
+    return try {
+        // Handle cases where Supabase might drop the timezone indicator
+        val timeString = if (!createdAt.endsWith("Z") && !createdAt.contains("+")) {
+            "${createdAt}Z"
+        } else {
+            createdAt
+        }
+
+        val postTime = Instant.parse(timeString)
+        val now = Instant.now()
+        val duration = Duration.between(postTime, now)
+        val seconds = duration.seconds
+
+        when {
+            seconds < 60 -> "Just now"
+            seconds < 3600 -> "${seconds / 60}m"
+            seconds < 86400 -> "${seconds / 3600}h"
+            seconds < 2592000 -> "${seconds / 86400}d" // Approx 30 days
+            seconds < 31536000 -> "${seconds / 2592000}mo"
+            else -> "${seconds / 31536000}y"
+        }
+    } catch (e: Exception) {
+        // Fallback just in case the format is totally unreadable
+        "Just now"
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -117,9 +149,6 @@ fun HomeScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
-    // 1. REMOVED the DisposableEffect that triggered on ON_RESUME
-
-    // 2. NEW: Setup the Pull-to-Refresh state
     val pullToRefreshState = rememberPullToRefreshState()
 
     if (pullToRefreshState.isRefreshing) {
@@ -164,11 +193,13 @@ fun HomeScreen(
             }
 
             val regNumber = post.author?.registrationNumber ?: "Student"
+            // NEW: Pass the createdAt property to our helper function
+            val timeAgo = getTimeAgo(post.createdAt)
 
             PostUiModel(
                 id = post.id,
                 name = post.author?.fullName ?: "Anonymous",
-                branchTime = "$regNumber • Just now",
+                branchTime = "$regNumber • $timeAgo", // INJECTED DYNAMIC TIME HERE
                 category = post.category,
                 tagBg = tagBg,
                 tagText = tagText,
@@ -200,7 +231,6 @@ fun HomeScreen(
             }
         }
     ) { paddingValues ->
-        // 3. NEW: Wrapped the LazyColumn in a Box with the nestedScroll modifier
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -225,7 +255,6 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. NEW: Smart loading. Only show big center spinner if the feed is totally empty
                 if (isLoading && uiPosts.isEmpty()) {
                     item {
                         Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
@@ -259,7 +288,6 @@ fun HomeScreen(
                 }
             }
 
-            // 5. NEW: Add the actual Pull-to-Refresh Indicator at the top of the screen
             PullToRefreshContainer(
                 state = pullToRefreshState,
                 modifier = Modifier.align(Alignment.TopCenter),
