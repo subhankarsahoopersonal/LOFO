@@ -1,6 +1,5 @@
 package com.subha.lofo.presentation.feed
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
@@ -27,18 +26,25 @@ class HomeViewModel : ViewModel() {
     private val _currentUserId = MutableStateFlow<String?>(null)
     val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
 
-    // NEW: State to track the currently selected category tab
     private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
+
+    // NEW: State to hold the live search text
+    private val _searchQuery = MutableStateFlow("")
+    val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
     init {
         fetchCurrentUser()
         fetchPosts()
     }
 
-    // NEW: Function to update the selected category
     fun setCategory(category: String) {
         _selectedCategory.value = category
+    }
+
+    // NEW: Update function for the UI
+    fun updateSearchQuery(query: String) {
+        _searchQuery.value = query
     }
 
     private fun fetchCurrentUser() {
@@ -57,18 +63,15 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                Log.d("LOFO_DEBUG", "Fetching posts...")
                 val fetchedPosts = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles(*), comments(*)")) {
                         order("created_at", Order.DESCENDING)
                     }
                     .decodeList<Post>()
-                Log.d("LOFO_DEBUG", "Fetched posts count: ${fetchedPosts.size}")
 
                 val fetchedLikes = try {
                     SupabaseClient.client.from("likes").select().decodeList<Like>()
                 } catch (e: Exception) {
-                    Log.e("LOFO_DEBUG", "Likes fetch failed", e)
                     emptyList()
                 }
 
@@ -78,7 +81,6 @@ class HomeViewModel : ViewModel() {
 
                 _posts.value = result
             } catch (e: Exception) {
-                android.util.Log.e("LOFO_ERROR", "Supabase fetch completely failed!", e)
                 _posts.value = emptyList()
             } finally {
                 _isLoading.value = false
@@ -123,8 +125,6 @@ class HomeViewModel : ViewModel() {
                 }
 
             } catch (e: Exception) {
-                println("SUPABASE LIKE ERROR: ${e.localizedMessage}")
-                e.printStackTrace()
                 fetchPosts()
             }
         }

@@ -24,11 +24,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LocalMall
@@ -45,6 +47,7 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -112,6 +115,7 @@ fun HomeScreen(
     val isLoading by viewModel.isLoading.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
+    val searchQuery by viewModel.searchQuery.collectAsState() // NEW
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
@@ -126,9 +130,26 @@ fun HomeScreen(
         }
     }
 
-    val uiPosts = remember(posts, selectedCategory, currentUserId) {
-        val list = if (selectedCategory == "All") posts else posts.filter { it.category == selectedCategory }
-        list.map { post ->
+    // NEW: Added searchQuery to the remember block and built the filtering engine
+    val uiPosts = remember(posts, selectedCategory, currentUserId, searchQuery) {
+        val query = searchQuery.trim().lowercase()
+
+        val filteredList = posts.filter { post ->
+            val matchesCategory = if (selectedCategory == "All") true else post.category == selectedCategory
+            val matchesSearch = if (query.isEmpty()) {
+                true
+            } else {
+                // Checks Title, Description, Category, Full Name, and Registration Number!
+                post.title.lowercase().contains(query) ||
+                        post.description.lowercase().contains(query) ||
+                        post.category.lowercase().contains(query) ||
+                        (post.author?.fullName?.lowercase()?.contains(query) == true) ||
+                        (post.author?.registrationNumber?.lowercase()?.contains(query) == true)
+            }
+            matchesCategory && matchesSearch
+        }
+
+        filteredList.map { post ->
             val tagBg = when (post.category) {
                 "Academic", "Academic Help" -> TagPurpleBg
                 "Lost & Found" -> TagGreenBg
@@ -140,13 +161,12 @@ fun HomeScreen(
                 else -> TagBlueText
             }
 
-            // NEW: Safely pull the registration number, defaulting to "Student" if it's missing for some reason
             val regNumber = post.author?.registrationNumber ?: "Student"
 
             PostUiModel(
                 id = post.id,
                 name = post.author?.fullName ?: "Anonymous",
-                branchTime = "$regNumber • Just now", // INJECTED HERE
+                branchTime = "$regNumber • Just now",
                 category = post.category,
                 tagBg = tagBg,
                 tagText = tagText,
@@ -162,6 +182,7 @@ fun HomeScreen(
     val handlePostClick: (String) -> Unit = remember { { postId -> onPostClick(postId) } }
     val handleLikeClick: (String) -> Unit = remember { { postId -> viewModel.toggleLike(postId) } }
     val handleCategorySelect: (String) -> Unit = remember { { cat -> viewModel.setCategory(cat) } }
+    val handleSearchQuery: (String) -> Unit = remember { { text -> viewModel.updateSearchQuery(text) } } // NEW
 
     Scaffold(
         containerColor = AppBeige,
@@ -186,7 +207,10 @@ fun HomeScreen(
             item(contentType = "Header") {
                 Column {
                     TopHeader(onNavigateToProfile = onNavigateToProfile)
-                    SearchBarSection()
+                    SearchBarSection(
+                        searchQuery = searchQuery,
+                        onSearchQueryChange = handleSearchQuery
+                    )
                     CategoryChips(
                         selectedCategory = selectedCategory,
                         onCategorySelect = handleCategorySelect
@@ -204,7 +228,9 @@ fun HomeScreen(
                 item {
                     Box(modifier = Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) {
                         Text(
-                            text = if (selectedCategory == "All") "No posts yet. Be the first to ask!" else "No posts in $selectedCategory.",
+                            text = if (searchQuery.isNotEmpty()) "No results found for '$searchQuery'"
+                            else if (selectedCategory == "All") "No posts yet. Be the first to ask!"
+                            else "No posts in $selectedCategory.",
                             color = TextGray,
                             fontSize = 15.sp
                         )
@@ -266,8 +292,12 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
     }
 }
 
+// NEW: Search bar now takes real input and changes dynamically
 @Composable
-fun SearchBarSection() {
+fun SearchBarSection(
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -279,13 +309,38 @@ fun SearchBarSection() {
     ) {
         Icon(Icons.Outlined.Search, contentDescription = "Search", tint = TextDark)
         Spacer(modifier = Modifier.width(12.dp))
-        Text(
-            text = "Search posts, people, topics...",
-            color = TextGray,
-            fontSize = 15.sp,
-            modifier = Modifier.weight(1f)
-        )
-        Icon(Icons.Outlined.Tune, contentDescription = "Filter", tint = TextDark)
+
+        Box(modifier = Modifier.weight(1f)) {
+            if (searchQuery.isEmpty()) {
+                Text(
+                    text = "Search posts, people, topics...",
+                    color = TextGray,
+                    fontSize = 15.sp
+                )
+            }
+            BasicTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                textStyle = LocalTextStyle.current.copy(color = TextDark, fontSize = 15.sp),
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // Show a clear button (X) when typing, else show the filter icon
+        if (searchQuery.isNotEmpty()) {
+            Icon(
+                imageVector = Icons.Outlined.Close,
+                contentDescription = "Clear",
+                tint = TextDark,
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onSearchQueryChange("") }
+                    .padding(4.dp)
+            )
+        } else {
+            Icon(Icons.Outlined.Tune, contentDescription = "Filter", tint = TextDark)
+        }
     }
 }
 
