@@ -7,12 +7,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalOverscrollConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,181 +43,188 @@ import com.subha.lofo.presentation.theme.PlusJakartaSans
 import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
+
+    @OptIn(ExperimentalFoundationApi::class) // ADDED THIS
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             LOFOTheme {
-                val navController = rememberNavController()
 
-                // FIX 1: Move ViewModel here so BOTH Email and OTP screens can use it
-                val authViewModel: AuthViewModel = viewModel()
-
-                NavHost(
-                    navController = navController,
-                    startDestination = "splash", // FIX 2: Start at splash screen
-                    enterTransition = {
-                        slideIntoContainer(
-                            towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
-                            animationSpec = tween(300)
-                        )
-                    },
-                    popExitTransition = {
-                        slideOutOfContainer(
-                            towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Right,
-                            animationSpec = tween(300)
-                        )
-                    }
+                // THIS APPLIES THE FIX GLOBALLY TO EVERY SCREEN IN THE APP!
+                CompositionLocalProvider(
+                    LocalOverscrollConfiguration provides null
                 ) {
-                    composable("splash") {
-                        SplashScreen(
-                            onTimeout = {
-                                // Ask the ViewModel to await Supabase initialization
-                                authViewModel.checkAuthStatus { isLoggedIn ->
-                                    val startScreen = if (isLoggedIn) "home" else "email"
+                    val navController = rememberNavController()
 
-                                    navController.navigate(startScreen) {
-                                        popUpTo("splash") { inclusive = true }
-                                    }
-                                }
-                            }
-                        )
-                    }
+                    // Move ViewModel here so BOTH Email and OTP screens can use it
+                    val authViewModel: AuthViewModel = viewModel()
 
-                    composable("email") {
-                        val authViewModel: AuthViewModel = viewModel()
-                        val context = LocalContext.current // Needed for the Toast message
+                    NavHost(
+                        navController = navController,
+                        startDestination = "splash", // Start at splash screen
+                        enterTransition = {
+                            slideIntoContainer(
+                                towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
+                                animationSpec = tween(300)
+                            )
+                        },
+                        popExitTransition = {
+                            slideOutOfContainer(
+                                towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Right,
+                                animationSpec = tween(300)
+                            )
+                        }
+                    ) {
+                        composable("splash") {
+                            SplashScreen(
+                                onTimeout = {
+                                    // Ask the ViewModel to await Supabase initialization
+                                    authViewModel.checkAuthStatus { isLoggedIn ->
+                                        val startScreen = if (isLoggedIn) "home" else "email"
 
-                        EmailScreen(
-                            onBackClick = {
-                                navController.popBackStack()
-                            },
-                            onContinueClick = { enteredEmail ->
-                                // Call sendOtp with explicit named parameters
-                                authViewModel.sendOtp(
-                                    email = enteredEmail,
-                                    onSuccess = {
-                                        navController.navigate("otp/$enteredEmail")
-                                    },
-                                    onError = { errorMessage ->
-                                        Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
-                                    }
-                                )
-                            }
-                        )
-                    }
-
-                    composable("otp/{email}") { backStackEntry ->
-                        val userEmail = backStackEntry.arguments?.getString("email") ?: "you@college.edu"
-                        val context = LocalContext.current // Added so we can show error Toasts
-
-                        OtpScreen(
-                            email = userEmail,
-                            onBackClick = { navController.popBackStack() },
-                            onVerifyClick = { code ->
-                                // Pass BOTH email and code, and handle success/errors
-                                authViewModel.verifyOtp(
-                                    email = userEmail,
-                                    otp = code,
-                                    onSuccess = { hasProfile ->
-                                        if (hasProfile) {
-                                            // Returning user -> Go straight to Feed
-                                            navController.navigate("home") {
-                                                popUpTo(0) { inclusive = true } // Wipe backstack so they can't go back to login
-                                            }
-                                        } else {
-                                            // New user -> Go to Profile Setup
-                                            navController.navigate("profile_setup") {
-                                                popUpTo(0) { inclusive = true }
-                                            }
+                                        navController.navigate(startScreen) {
+                                            popUpTo("splash") { inclusive = true }
                                         }
-                                    },
-                                    onError = { errorMessage ->
-                                        Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
-                                    }
-                                )
-                            }
-                        )
-                    }
-
-                    composable(route = "profile_setup") {
-                        // 1. Grab the ViewModel instance for this screen
-                        val authViewModel: AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-
-                        ProfileSetupScreen(
-                            viewModel = authViewModel, // 2. Pass it as the first parameter
-                            onBackClick = {
-                                navController.popBackStack()
-                            },
-                            onContinueClick = {
-                                navController.navigate(route = "home") {
-                                    popUpTo(route = "profile_setup") {
-                                        inclusive = true
                                     }
                                 }
-                            }
-                        )
-                    }
+                            )
+                        }
 
-                    composable(route = "home") {
-                        HomeScreen(
-                            onNavigateToCreatePost = {
-                                // Tell the NavHost to open the create_post route
-                                navController.navigate(route = "create_post")
-                            },
-                            onPostClick = { postId ->
-                                // This is what actually triggers the screen change!
-                                navController.navigate(route = "post_details/$postId")
-                            }, // <--- DON'T FORGET THIS COMMA!
-                            onNavigateToProfile = {
-                                navController.navigate(route = "profile")
-                            }
-                        )
-                    }
+                        composable("email") {
+                            val authViewModel: AuthViewModel = viewModel()
+                            val context = LocalContext.current // Needed for the Toast message
 
-                    composable(route = "create_post") {
-                        val viewModel: CreatePostViewModel = viewModel()
-                        CreatePostScreen(
-                            viewModel = viewModel,
-                            onNavigateBack = {
-                                navController.navigate("home") {
-                                    popUpTo("create_post") { inclusive = true }
+                            EmailScreen(
+                                onBackClick = {
+                                    navController.popBackStack()
+                                },
+                                onContinueClick = { enteredEmail ->
+                                    // Call sendOtp with explicit named parameters
+                                    authViewModel.sendOtp(
+                                        email = enteredEmail,
+                                        onSuccess = {
+                                            navController.navigate("otp/$enteredEmail")
+                                        },
+                                        onError = { errorMessage ->
+                                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
                                 }
-                            }
-                        )
-                    }
+                            )
+                        }
 
-                    composable(route = "post_details/{postId}") { backStackEntry ->
-                        // Extract the ID from the navigation route
-                        val postId = backStackEntry.arguments?.getString("postId") ?: ""
-                        // 1. Initialize the ViewModel
-                        val postDetailsViewModel: PostDetailsViewModel = viewModel()
+                        composable("otp/{email}") { backStackEntry ->
+                            val userEmail = backStackEntry.arguments?.getString("email") ?: "you@college.edu"
+                            val context = LocalContext.current // Added so we can show error Toasts
 
-                        PostDetailsScreen(
-                            // 2. Uncomment and pass the parameters
-                            postId = postId,
-                            viewModel = postDetailsViewModel,
-                            onBackClick = {
-                                // This makes the back arrow work
-                                navController.popBackStack()
-                            }
-                        )
-                    }
+                            OtpScreen(
+                                email = userEmail,
+                                onBackClick = { navController.popBackStack() },
+                                onVerifyClick = { code ->
+                                    // Pass BOTH email and code, and handle success/errors
+                                    authViewModel.verifyOtp(
+                                        email = userEmail,
+                                        otp = code,
+                                        onSuccess = { hasProfile ->
+                                            if (hasProfile) {
+                                                // Returning user -> Go straight to Feed
+                                                navController.navigate("home") {
+                                                    popUpTo(0) { inclusive = true } // Wipe backstack so they can't go back to login
+                                                }
+                                            } else {
+                                                // New user -> Go to Profile Setup
+                                                navController.navigate("profile_setup") {
+                                                    popUpTo(0) { inclusive = true }
+                                                }
+                                            }
+                                        },
+                                        onError = { errorMessage ->
+                                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
+                                        }
+                                    )
+                                }
+                            )
+                        }
 
-                    composable("profile") {
-                        val authViewModel: AuthViewModel = viewModel()
+                        composable(route = "profile_setup") {
+                            // 1. Grab the ViewModel instance for this screen
+                            val authViewModel: AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
 
-                        ProfileScreen(
-                            viewModel = authViewModel,
-                            onLogoutClick = {
-                                authViewModel.logout {
-                                    // Navigate to email screen and wipe the history so the user can't press 'Back' to return to the feed
-                                    navController.navigate("email") {
-                                        popUpTo(0) { inclusive = true }
+                            ProfileSetupScreen(
+                                viewModel = authViewModel, // 2. Pass it as the first parameter
+                                onBackClick = {
+                                    navController.popBackStack()
+                                },
+                                onContinueClick = {
+                                    navController.navigate(route = "home") {
+                                        popUpTo(route = "profile_setup") {
+                                            inclusive = true
+                                        }
                                     }
                                 }
-                            }
-                        )
+                            )
+                        }
+
+                        composable(route = "home") {
+                            HomeScreen(
+                                onNavigateToCreatePost = {
+                                    // Tell the NavHost to open the create_post route
+                                    navController.navigate(route = "create_post")
+                                },
+                                onPostClick = { postId ->
+                                    // This is what actually triggers the screen change!
+                                    navController.navigate(route = "post_details/$postId")
+                                },
+                                onNavigateToProfile = {
+                                    navController.navigate(route = "profile")
+                                }
+                            )
+                        }
+
+                        composable(route = "create_post") {
+                            val viewModel: CreatePostViewModel = viewModel()
+                            CreatePostScreen(
+                                viewModel = viewModel,
+                                onNavigateBack = {
+                                    navController.navigate("home") {
+                                        popUpTo("create_post") { inclusive = true }
+                                    }
+                                }
+                            )
+                        }
+
+                        composable(route = "post_details/{postId}") { backStackEntry ->
+                            // Extract the ID from the navigation route
+                            val postId = backStackEntry.arguments?.getString("postId") ?: ""
+                            // 1. Initialize the ViewModel
+                            val postDetailsViewModel: PostDetailsViewModel = viewModel()
+
+                            PostDetailsScreen(
+                                postId = postId,
+                                viewModel = postDetailsViewModel,
+                                onBackClick = {
+                                    // This makes the back arrow work
+                                    navController.popBackStack()
+                                }
+                            )
+                        }
+
+                        composable("profile") {
+                            val authViewModel: AuthViewModel = viewModel()
+
+                            ProfileScreen(
+                                viewModel = authViewModel,
+                                onLogoutClick = {
+                                    authViewModel.logout {
+                                        // Navigate to email screen and wipe the history so the user can't press 'Back' to return to the feed
+                                        navController.navigate("email") {
+                                            popUpTo(0) { inclusive = true }
+                                        }
+                                    }
+                                }
+                            )
+                        }
                     }
                 }
             }
