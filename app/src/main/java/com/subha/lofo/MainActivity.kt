@@ -169,19 +169,19 @@ class MainActivity : ComponentActivity() {
                         composable(route = "home") {
                             HomeScreen(
                                 onNavigateToCreatePost = {
-                                    // Tell the NavHost to open the create_post route
                                     navController.navigate(route = "create_post")
                                 },
                                 onPostClick = { postId ->
-                                    // This is what actually triggers the screen change!
                                     navController.navigate(route = "post_details/$postId")
                                 },
                                 onNavigateToProfile = {
                                     navController.navigate(route = "profile")
+                                },
+                                onNavigateToNotifications = { // NEW
+                                    navController.navigate(route = "notifications")
                                 }
                             )
                         }
-
                         composable(route = "create_post") {
                             val viewModel: CreatePostViewModel = viewModel()
                             CreatePostScreen(
@@ -222,6 +222,14 @@ class MainActivity : ComponentActivity() {
                                             popUpTo(0) { inclusive = true }
                                         }
                                     }
+                                }
+                            )
+                        }
+
+                        composable(route = "notifications") {
+                            com.subha.lofo.presentation.notifications.NotificationsScreen(
+                                onBackClick = {
+                                    navController.popBackStack()
                                 }
                             )
                         }

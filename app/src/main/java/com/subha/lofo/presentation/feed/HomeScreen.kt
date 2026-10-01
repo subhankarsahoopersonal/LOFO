@@ -141,7 +141,8 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel(),
     onNavigateToCreatePost: () -> Unit,
     onPostClick: (String) -> Unit,
-    onNavigateToProfile: () -> Unit
+    onNavigateToProfile: () -> Unit,
+    onNavigateToNotifications: () -> Unit
 ) {
     val posts by viewModel.posts.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -243,7 +244,8 @@ fun HomeScreen(
             ) {
                 item(contentType = "Header") {
                     Column {
-                        TopHeader(onNavigateToProfile = onNavigateToProfile)
+                        TopHeader(onNavigateToProfile = onNavigateToProfile,
+                        onNavigateToNotifications = onNavigateToNotifications)
                         SearchBarSection(
                             searchQuery = searchQuery,
                             onSearchQueryChange = handleSearchQuery
@@ -299,7 +301,7 @@ fun HomeScreen(
 }
 
 @Composable
-fun TopHeader(onNavigateToProfile: () -> Unit) {
+fun TopHeader(onNavigateToProfile: () -> Unit, onNavigateToNotifications: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -325,7 +327,12 @@ fun TopHeader(onNavigateToProfile: () -> Unit) {
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box {
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .clickable { onNavigateToNotifications() }
+                    .padding(4.dp) // Adds a nice touch target area
+            ){
                 Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
                 Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
             }
