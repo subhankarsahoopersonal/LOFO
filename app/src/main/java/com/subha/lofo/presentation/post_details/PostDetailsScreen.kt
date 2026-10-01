@@ -28,6 +28,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +52,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -86,7 +88,10 @@ fun PostDetailsScreen(
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val comments by viewModel.comments.collectAsState()
-    val currentUserId by viewModel.currentUserId.collectAsState() // Needed for liking functionality
+    val currentUserId by viewModel.currentUserId.collectAsState()
+
+    // NEW: Collect sort state
+    val isNewestFirst by viewModel.isNewestFirst.collectAsState()
 
     LaunchedEffect(postId) {
         viewModel.fetchPostDetails(postId)
@@ -192,13 +197,19 @@ fun PostDetailsScreen(
                 item {
                     PostContentSection(
                         post = post!!,
-                        currentUserId = currentUserId, // Passed down for liking
+                        currentUserId = currentUserId,
                         appFont = appFont,
-                        onLikeClick = { viewModel.toggleLike(postId) } // Trigger click
+                        onLikeClick = { viewModel.toggleLike(postId) }
                     )
                 }
                 item {
-                    CommentsHeader(commentsCount = comments.size, appFont = appFont)
+                    // NEW: Pass state and click listener to the Header
+                    CommentsHeader(
+                        commentsCount = comments.size,
+                        isNewestFirst = isNewestFirst,
+                        onToggleSort = { viewModel.toggleCommentSort(postId) },
+                        appFont = appFont
+                    )
                 }
 
                 if (comments.isEmpty()) {
@@ -211,7 +222,7 @@ fun PostDetailsScreen(
                         )
                     }
                 } else {
-                    items(comments) { comment ->
+                    items(comments, key = { it.id }) { comment -> // Added key for smoother animation when reordering
                         CommentItem(
                             comment = comment,
                             appFont = appFont
@@ -234,7 +245,6 @@ fun PostContentSection(
     appFont: FontFamily?,
     onLikeClick: () -> Unit
 ) {
-    // Dynamically calculate like status and counts
     val isLikedByMe = post.likes.any { it.userId == currentUserId }
     val likesCount = post.likes.size.toString()
     val commentsCount = post.comments.size.toString()
@@ -242,7 +252,6 @@ fun PostContentSection(
     val authorName = post.author?.fullName ?: "Anonymous"
     val regNumber = post.author?.registrationNumber ?: "Student"
 
-    // Safely parse the timestamp using your extension function
     val postTime = try {
         post.createdAt?.toRelativeTime() ?: "Just now"
     } catch (e: Exception) {
@@ -250,7 +259,6 @@ fun PostContentSection(
     }
 
     Column(modifier = Modifier.padding(16.dp)) {
-        // Author Info Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -269,7 +277,6 @@ fun PostContentSection(
                     fontFamily = appFont,
                     fontSize = 16.sp
                 )
-                // REPLACED dummy "Just now" with real registration number and time
                 Text("$regNumber • $postTime", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
             }
 
@@ -302,12 +309,10 @@ fun PostContentSection(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Actions Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // FIX: Real Like Button Interactions
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.clickable { onLikeClick() }
@@ -323,7 +328,6 @@ fun PostContentSection(
 
             Spacer(modifier = Modifier.width(24.dp))
 
-            // FIX: Real Comment Count
             Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark)
             Spacer(modifier = Modifier.width(6.dp))
             Text(commentsCount, color = TextDark, fontFamily = appFont)
@@ -344,8 +348,14 @@ fun PostContentSection(
     }
 }
 
+// NEW: Accepts parameters to toggle sort dynamically
 @Composable
-fun CommentsHeader(commentsCount: Int, appFont: FontFamily?) {
+fun CommentsHeader(
+    commentsCount: Int,
+    isNewestFirst: Boolean,
+    onToggleSort: () -> Unit,
+    appFont: FontFamily?
+) {
     Column(modifier = Modifier.padding(horizontal = 16.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -353,9 +363,27 @@ fun CommentsHeader(commentsCount: Int, appFont: FontFamily?) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Comments ($commentsCount)", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextDark, fontFamily = appFont)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Newest", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
-                Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Sort", tint = TextGray)
+
+            // Made this row fully clickable to trigger the sort toggle
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onToggleSort() }
+                    .padding(vertical = 4.dp, horizontal = 8.dp)
+            ) {
+                Text(
+                    text = if (isNewestFirst) "Newest" else "Oldest",
+                    color = TextGray,
+                    fontFamily = appFont,
+                    fontSize = 14.sp
+                )
+                Spacer(modifier = Modifier.width(4.dp))
+                Icon(
+                    imageVector = if (isNewestFirst) Icons.Outlined.KeyboardArrowDown else Icons.Outlined.KeyboardArrowUp,
+                    contentDescription = "Sort",
+                    tint = TextGray
+                )
             }
         }
         Spacer(modifier = Modifier.height(24.dp))

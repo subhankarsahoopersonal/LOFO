@@ -28,22 +28,39 @@ class PostDetailsViewModel : ViewModel() {
     private val _comments = MutableStateFlow<List<Comment>>(emptyList())
     val comments: StateFlow<List<Comment>> = _comments.asStateFlow()
 
-    // NEW: Secure state for the current logged-in user
     private val _currentUserId = MutableStateFlow<String?>(null)
     val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
 
+    // NEW: State to track comment sort order
+    private val _isNewestFirst = MutableStateFlow(true)
+    val isNewestFirst: StateFlow<Boolean> = _isNewestFirst.asStateFlow()
+
     init {
-        // Grab the real ID immediately when the screen opens
         _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
+    }
+
+    // NEW: Function to toggle sort order locally for an instant UI update
+    fun toggleCommentSort(postId: String) {
+        _isNewestFirst.value = !_isNewestFirst.value
+
+        // Sort the current list instantly without hitting the network
+        _comments.value = if (_isNewestFirst.value) {
+            _comments.value.sortedByDescending { it.createdAt }
+        } else {
+            _comments.value.sortedBy { it.createdAt }
+        }
     }
 
     fun fetchComments(postId: String) {
         viewModelScope.launch {
             try {
+                // FIX: Respect the current sort order when fetching from the database
+                val orderDirection = if (_isNewestFirst.value) Order.DESCENDING else Order.ASCENDING
+
                 val fetchedComments = SupabaseClient.client.from("comments")
                     .select(columns = Columns.raw("*, profiles(*)")) {
                         filter { eq("post_id", postId) }
-                        order("created_at", order = Order.DESCENDING)
+                        order("created_at", order = orderDirection)
                     }
                     .decodeList<Comment>()
 
@@ -57,7 +74,6 @@ class PostDetailsViewModel : ViewModel() {
     fun addComment(postId: String, content: String) {
         viewModelScope.launch {
             try {
-                // FIX: Use the securely grabbed ID instead of the limit(1) test profile hack
                 val authorId = _currentUserId.value ?: return@launch
 
                 val newComment = InsertComment(
@@ -68,7 +84,6 @@ class PostDetailsViewModel : ViewModel() {
 
                 SupabaseClient.client.from("comments").insert(newComment)
 
-                // Refresh data to show new comment and update counts
                 fetchComments(postId)
                 fetchPostDetails(postId)
 
@@ -82,14 +97,12 @@ class PostDetailsViewModel : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             try {
-                // FIX: Use the exact same standard query format as HomeViewModel so "Anonymous" disappears
                 val fetchedPost = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles(*), comments(*)")) {
                         filter { eq("id", postId) }
                     }
                     .decodeSingle<Post>()
 
-                // NEW: Fetch likes for this specific post so the heart button actually works
                 val fetchedLikes = try {
                     SupabaseClient.client.from("likes")
                         .select { filter { eq("post_id", postId) } }
@@ -109,7 +122,6 @@ class PostDetailsViewModel : ViewModel() {
         }
     }
 
-    // NEW: Function to toggle likes directly from the Post Details screen
     fun toggleLike(postId: String) {
         viewModelScope.launch {
             try {
@@ -118,7 +130,6 @@ class PostDetailsViewModel : ViewModel() {
 
                 val hasLiked = currentPost.likes.any { it.userId == userId }
 
-                // Optimistic UI update (feels instant to the user)
                 val newLikes = if (hasLiked) {
                     currentPost.likes.filter { it.userId != userId }
                 } else {
@@ -126,7 +137,6 @@ class PostDetailsViewModel : ViewModel() {
                 }
                 _post.value = currentPost.copy(likes = newLikes)
 
-                // Backend execution
                 if (hasLiked) {
                     SupabaseClient.client.from("likes").delete {
                         filter {
@@ -138,7 +148,6 @@ class PostDetailsViewModel : ViewModel() {
                     SupabaseClient.client.from("likes").insert(InsertLike(postId = postId, userId = userId))
                 }
             } catch (e: Exception) {
-                // Revert on failure
                 fetchPostDetails(postId)
             }
         }
