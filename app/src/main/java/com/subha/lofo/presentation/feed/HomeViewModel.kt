@@ -6,7 +6,7 @@ import com.subha.lofo.data.network.SupabaseClient
 import com.subha.lofo.domain.model.InsertLike
 import com.subha.lofo.domain.model.Like
 import com.subha.lofo.domain.model.Post
-import com.subha.lofo.domain.model.Profile
+import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
@@ -29,7 +29,6 @@ class HomeViewModel : ViewModel() {
     private val _selectedCategory = MutableStateFlow("All")
     val selectedCategory: StateFlow<String> = _selectedCategory.asStateFlow()
 
-    // NEW: State to hold the live search text
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
@@ -42,21 +41,13 @@ class HomeViewModel : ViewModel() {
         _selectedCategory.value = category
     }
 
-    // NEW: Update function for the UI
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
     }
 
     private fun fetchCurrentUser() {
-        viewModelScope.launch {
-            try {
-                val testProfile = SupabaseClient.client.from("profiles")
-                    .select { limit(1) }
-                    .decodeList<Profile>()
-                    .firstOrNull()
-                _currentUserId.value = testProfile?.id
-            } catch (e: Exception) {}
-        }
+        // FIX: Directly grab the secure ID from the Auth session instead of querying the table
+        _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
     }
 
     fun fetchPosts() {
@@ -125,6 +116,7 @@ class HomeViewModel : ViewModel() {
                 }
 
             } catch (e: Exception) {
+                // If Supabase rejects the like (e.g., network error), revert UI to truth
                 fetchPosts()
             }
         }
