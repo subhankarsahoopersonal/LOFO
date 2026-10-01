@@ -2,7 +2,19 @@ package com.subha.lofo.presentation.post_details
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -10,13 +22,32 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.SentimentSatisfied
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,15 +83,13 @@ fun PostDetailsScreen(
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     var commentText by remember { mutableStateOf("") }
 
-    // Collect data from the ViewModel
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val comments by viewModel.comments.collectAsState()
+    val currentUserId by viewModel.currentUserId.collectAsState() // Needed for liking functionality
 
-    // Fetch data when the screen opens
     LaunchedEffect(postId) {
         viewModel.fetchPostDetails(postId)
-        viewModel.fetchComments(postId)
     }
 
     Scaffold(
@@ -97,7 +126,6 @@ fun PostDetailsScreen(
             )
         },
         bottomBar = {
-            // Bottom Comment Input Field
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -133,13 +161,8 @@ fun PostDetailsScreen(
                         .background(color = PrimaryBlue, CircleShape)
                         .clickable {
                             if (commentText.isNotBlank()) {
-                                // 1. Save the text to a temporary variable
                                 val textToSend = commentText
-
-                                // 2. Instantly clear the UI field so the keyboard can close/reset
                                 commentText = ""
-
-                                // 3. Send the payload in the background
                                 viewModel.addComment(postId = postId, content = textToSend)
                             }
                         },
@@ -155,7 +178,6 @@ fun PostDetailsScreen(
             }
         }
     ) { paddingValues ->
-        // Handle loading, success, and error states so the UI doesn't crash on null data
         if (isLoading) {
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = PrimaryBlue)
@@ -168,13 +190,17 @@ fun PostDetailsScreen(
                 contentPadding = PaddingValues(bottom = 24.dp)
             ) {
                 item {
-                    // Pass the real post data down to the UI component
-                    PostContentSection(post = post!!, appFont = appFont)
+                    PostContentSection(
+                        post = post!!,
+                        currentUserId = currentUserId, // Passed down for liking
+                        appFont = appFont,
+                        onLikeClick = { viewModel.toggleLike(postId) } // Trigger click
+                    )
                 }
                 item {
                     CommentsHeader(commentsCount = comments.size, appFont = appFont)
                 }
-                
+
                 if (comments.isEmpty()) {
                     item {
                         Text(
@@ -202,7 +228,27 @@ fun PostDetailsScreen(
 }
 
 @Composable
-fun PostContentSection(post: Post, appFont: androidx.compose.ui.text.font.FontFamily?) {
+fun PostContentSection(
+    post: Post,
+    currentUserId: String?,
+    appFont: FontFamily?,
+    onLikeClick: () -> Unit
+) {
+    // Dynamically calculate like status and counts
+    val isLikedByMe = post.likes.any { it.userId == currentUserId }
+    val likesCount = post.likes.size.toString()
+    val commentsCount = post.comments.size.toString()
+
+    val authorName = post.author?.fullName ?: "Anonymous"
+    val regNumber = post.author?.registrationNumber ?: "Student"
+
+    // Safely parse the timestamp using your extension function
+    val postTime = try {
+        post.createdAt?.toRelativeTime() ?: "Just now"
+    } catch (e: Exception) {
+        "Just now"
+    }
+
     Column(modifier = Modifier.padding(16.dp)) {
         // Author Info Row
         Row(
@@ -216,31 +262,28 @@ fun PostContentSection(post: Post, appFont: androidx.compose.ui.text.font.FontFa
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
-                // Dynamically inject author name from the relational join
                 Text(
-                    text = post.author?.fullName ?: "Anonymous",
+                    text = authorName,
                     fontWeight = FontWeight.Bold,
                     color = TextDark,
                     fontFamily = appFont,
                     fontSize = 16.sp
                 )
-                Text("Just now", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
+                // REPLACED dummy "Just now" with real registration number and time
+                Text("$regNumber • $postTime", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
             }
 
-            // Category Tag
             Box(
                 modifier = Modifier
                     .background(TagPurpleBg, RoundedCornerShape(16.dp))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
-                // Dynamically inject the post category
                 Text(post.category, color = TagPurpleText, fontFamily = appFont, fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Dynamically inject Post Title
         Text(
             text = post.title,
             fontWeight = FontWeight.Bold,
@@ -250,7 +293,6 @@ fun PostContentSection(post: Post, appFont: androidx.compose.ui.text.font.FontFa
             lineHeight = 28.sp
         )
         Spacer(modifier = Modifier.height(8.dp))
-        // Dynamically inject Post Description
         Text(
             text = post.description,
             fontSize = 16.sp,
@@ -260,20 +302,31 @@ fun PostContentSection(post: Post, appFont: androidx.compose.ui.text.font.FontFa
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Actions Row (Likes, Comments, Share)
+        // Actions Row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(Icons.Outlined.FavoriteBorder, contentDescription = "Like", tint = TextDark)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("0", color = TextDark, fontFamily = appFont)
+            // FIX: Real Like Button Interactions
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.clickable { onLikeClick() }
+            ) {
+                Icon(
+                    imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = "Like",
+                    tint = if (isLikedByMe) Color.Red else TextDark
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(likesCount, color = if (isLikedByMe) Color.Red else TextDark, fontFamily = appFont)
+            }
 
             Spacer(modifier = Modifier.width(24.dp))
 
+            // FIX: Real Comment Count
             Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark)
             Spacer(modifier = Modifier.width(6.dp))
-            Text("0", color = TextDark, fontFamily = appFont)
+            Text(commentsCount, color = TextDark, fontFamily = appFont)
 
             Spacer(modifier = Modifier.width(24.dp))
 
@@ -310,26 +363,24 @@ fun CommentsHeader(commentsCount: Int, appFont: FontFamily?) {
 }
 
 @Composable
-fun CommentItem(comment: Comment, appFont: androidx.compose.ui.text.font.FontFamily?) {
-    // Fallback to "Unknown" if the author name is somehow missing
+fun CommentItem(comment: Comment, appFont: FontFamily?) {
     val authorName = comment.author?.fullName ?: "Unknown"
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .padding(bottom = 20.dp), // Spacing between comments
+            .padding(bottom = 20.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // 1. Avatar Circle
         Box(
             modifier = Modifier
                 .size(36.dp)
-                .background(Color(0xFFE0E0E0), CircleShape), // Light Grey
+                .background(Color(0xFFE0E0E0), CircleShape),
             contentAlignment = Alignment.Center
         ) {
             Text(
-                text = authorName.take(1).uppercase(), // First letter of name
+                text = authorName.take(1).uppercase(),
                 color = Color.DarkGray,
                 fontWeight = FontWeight.Bold,
                 fontFamily = appFont,
@@ -339,7 +390,6 @@ fun CommentItem(comment: Comment, appFont: androidx.compose.ui.text.font.FontFam
 
         Spacer(modifier = Modifier.width(12.dp))
 
-        // 2. Author Name & Comment Text
         Column {
             Text(
                 text = authorName,
@@ -348,7 +398,6 @@ fun CommentItem(comment: Comment, appFont: androidx.compose.ui.text.font.FontFam
                 color = Color.Black,
                 fontFamily = appFont
             )
-            // ADD THIS: Call the extension function on your timestamp
             Text(
                 text = comment.createdAt.toRelativeTime(),
                 fontSize = 12.sp,
