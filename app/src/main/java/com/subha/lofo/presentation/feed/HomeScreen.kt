@@ -1,6 +1,5 @@
 package com.subha.lofo.presentation.feed
 
-// Domain Models
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,6 +48,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
@@ -64,6 +64,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale // NEW
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -71,6 +72,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil.compose.AsyncImage // NEW
 import java.time.Duration
 import java.time.Instant
 
@@ -102,14 +104,13 @@ data class PostUiModel(
     val desc: String,
     val likesCount: String,
     val commentsCount: String,
-    val isLikedByMe: Boolean
+    val isLikedByMe: Boolean,
+    val avatarUrl: String? // NEW: Added this to pass the URL to the UI
 )
 
-// NEW: Helper function to calculate relative time from Supabase Timestamp
 fun getTimeAgo(createdAt: String?): String {
     if (createdAt.isNullOrEmpty()) return "Just now"
     return try {
-        // Handle cases where Supabase might drop the timezone indicator
         val timeString = if (!createdAt.endsWith("Z") && !createdAt.contains("+")) {
             "${createdAt}Z"
         } else {
@@ -125,12 +126,11 @@ fun getTimeAgo(createdAt: String?): String {
             seconds < 60 -> "Just now"
             seconds < 3600 -> "${seconds / 60}m"
             seconds < 86400 -> "${seconds / 3600}h"
-            seconds < 2592000 -> "${seconds / 86400}d" // Approx 30 days
+            seconds < 2592000 -> "${seconds / 86400}d"
             seconds < 31536000 -> "${seconds / 2592000}mo"
             else -> "${seconds / 31536000}y"
         }
     } catch (e: Exception) {
-        // Fallback just in case the format is totally unreadable
         "Just now"
     }
 }
@@ -194,13 +194,12 @@ fun HomeScreen(
             }
 
             val regNumber = post.author?.registrationNumber ?: "Student"
-            // NEW: Pass the createdAt property to our helper function
             val timeAgo = getTimeAgo(post.createdAt)
 
             PostUiModel(
                 id = post.id,
                 name = post.author?.fullName ?: "Anonymous",
-                branchTime = "$regNumber • $timeAgo", // INJECTED DYNAMIC TIME HERE
+                branchTime = "$regNumber • $timeAgo",
                 category = post.category,
                 tagBg = tagBg,
                 tagText = tagText,
@@ -208,7 +207,8 @@ fun HomeScreen(
                 desc = post.description,
                 likesCount = post.likes.size.toString(),
                 commentsCount = post.comments.size.toString(),
-                isLikedByMe = post.likes.any { it.userId == currentUserId }
+                isLikedByMe = post.likes.any { it.userId == currentUserId },
+                avatarUrl = post.author?.avatarUrl // NEW: Extracting the image URL from the Profile data class
             )
         }
     }
@@ -245,7 +245,7 @@ fun HomeScreen(
                 item(contentType = "Header") {
                     Column {
                         TopHeader(onNavigateToProfile = onNavigateToProfile,
-                        onNavigateToNotifications = onNavigateToNotifications)
+                            onNavigateToNotifications = onNavigateToNotifications)
                         SearchBarSection(
                             searchQuery = searchQuery,
                             onSearchQueryChange = handleSearchQuery
@@ -331,7 +331,7 @@ fun TopHeader(onNavigateToProfile: () -> Unit, onNavigateToNotifications: () -> 
                 modifier = Modifier
                     .clip(CircleShape)
                     .clickable { onNavigateToNotifications() }
-                    .padding(4.dp) // Adds a nice touch target area
+                    .padding(4.dp)
             ){
                 Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
                 Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
@@ -476,8 +476,34 @@ fun PostItem(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Box(modifier = Modifier.size(44.dp).background(Color.Gray, CircleShape))
+                // NEW: Replaced the static Gray Box with the Coil AsyncImage
+                Surface(
+                    modifier = Modifier.size(44.dp),
+                    shape = CircleShape,
+                    color = Color.LightGray
+                ) {
+                    if (post.avatarUrl != null) {
+                        AsyncImage(
+                            model = post.avatarUrl,
+                            contentDescription = "Profile Picture",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        // Fallback icon if they haven't uploaded an avatar yet
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Outlined.PersonOutline,
+                                contentDescription = "Default Avatar",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+
                 Spacer(modifier = Modifier.width(12.dp))
+
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = post.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
                     Text(text = post.branchTime, fontSize = 13.sp, color = TextGray)
