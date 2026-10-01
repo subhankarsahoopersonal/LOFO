@@ -3,12 +3,16 @@ package com.subha.lofo.presentation.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
+import com.subha.lofo.domain.model.Comment
+import com.subha.lofo.domain.model.Like
+import com.subha.lofo.domain.model.Post
 import com.subha.lofo.domain.model.Profile
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,10 +20,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+// NEW: Data class to hold the live statistics
+data class UserStats(val posts: Int = 0, val likes: Int = 0, val comments: Int = 0)
+
 class AuthViewModel : ViewModel() {
     private val supabase = SupabaseClient.client
 
-    // We temporarily store the email so the OtpScreen knows which inbox to verify
     var savedEmail: String = ""
 
     fun sendOtp(email: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
@@ -31,7 +37,7 @@ class AuthViewModel : ViewModel() {
                 }
                 onSuccess()
             } catch (e: Exception) {
-                e.printStackTrace() // This forces the red error into Logcat
+                e.printStackTrace()
                 android.util.Log.e("SupabaseAuth", "OTP Error: ${e.message}", e)
                 onError(e.localizedMessage ?: "Unknown error occurred")
             }
@@ -41,30 +47,26 @@ class AuthViewModel : ViewModel() {
     fun verifyOtp(email: String, otp: String, onSuccess: (Boolean) -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             try {
-                // Note: If you are using the Supabase Kotlin SDK, ensure this matches your setup
                 supabase.auth.verifyEmailOtp(
                     type = OtpType.Email.MAGIC_LINK,
                     email = email,
                     token = otp
                 )
 
-                // NEW: Check if this user already has a profile in the database
                 val user = supabase.auth.currentUserOrNull()
                 val hasProfile = try {
                     val profile = supabase.from("profiles")
                         .select { filter { eq("id", user?.id ?: "") } }
-                        .decodeSingleOrNull<Profile>() // Returns null if no row is found
-                    profile != null // true if profile exists, false if null
+                        .decodeSingleOrNull<Profile>()
+                    profile != null
                 } catch (e: Exception) {
                     false
                 }
 
-                // If the code reaches here, verification worked! Trigger navigation.
                 withContext(Dispatchers.Main) {
                     onSuccess(hasProfile)
                 }
             } catch (e: Exception) {
-                // If Supabase rejects the OTP, show the exact reason in the Toast
                 withContext(Dispatchers.Main) {
                     onError(e.message ?: "Invalid OTP Code")
                 }
@@ -75,10 +77,7 @@ class AuthViewModel : ViewModel() {
     fun checkAuthStatus(onResult: (Boolean) -> Unit) {
         viewModelScope.launch {
             try {
-                // 1. Wait for Supabase to load the disk session & refresh the token!
                 SupabaseClient.client.auth.awaitInitialization()
-
-                // 2. Now it is completely safe to check the status
                 val isLoggedIn = SupabaseClient.client.auth.currentUserOrNull() != null
                 onResult(isLoggedIn)
             } catch (e: Exception) {
@@ -90,12 +89,10 @@ class AuthViewModel : ViewModel() {
     fun logout(onComplete: () -> Unit) {
         viewModelScope.launch {
             try {
-                // Tell Supabase to invalidate the current session token
                 supabase.auth.signOut()
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
-                // Navigate back to the login screen regardless of network success
                 onComplete()
             }
         }
@@ -112,7 +109,6 @@ class AuthViewModel : ViewModel() {
     ) {
         viewModelScope.launch {
             try {
-                // 1. Get the current logged-in user
                 val currentUser = com.subha.lofo.data.network.SupabaseClient.client
                     .auth.currentUserOrNull()
 
@@ -121,7 +117,6 @@ class AuthViewModel : ViewModel() {
                     return@launch
                 }
 
-                // 2. Map the text fields to your Profile data class
                 val updatedProfile = com.subha.lofo.domain.model.Profile(
                     id = currentUser.id,
                     fullName = fullName,
@@ -131,12 +126,10 @@ class AuthViewModel : ViewModel() {
                     semester = semester
                 )
 
-                // 3. Upsert the profile into the database
                 com.subha.lofo.data.network.SupabaseClient.client
                     .postgrest["profiles"]
                     .upsert(updatedProfile)
 
-                // 4. Trigger success to move to the next screen
                 onSuccess()
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -145,24 +138,47 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    // 1. Create a state holder for the profile
     private val _userProfile = MutableStateFlow<Profile?>(null)
     val userProfile: StateFlow<Profile?> = _userProfile.asStateFlow()
 
-    // 2. Fetch the profile from Supabase
+    // NEW: StateFlow to hold the live counts
+    private val _userStats = MutableStateFlow(UserStats())
+    val userStats: StateFlow<UserStats> = _userStats.asStateFlow()
+
     fun fetchUserProfile() {
         viewModelScope.launch {
             try {
-                // 1. Prefix with SupabaseClient.client to access GoTrue Auth
                 val user = SupabaseClient.client.auth.currentUserOrNull()
 
                 if (user != null) {
-                    // 2. Prefix with SupabaseClient.client to access PostgREST
                     val profile = SupabaseClient.client.from("profiles")
                         .select { filter { eq("id", user.id) } }
                         .decodeSingle<Profile>()
 
                     _userProfile.value = profile
+
+                    // NEW: Fetch all statistics using the same safe shapes we built for the Home feed
+                    try {
+                        val fetchedPosts = SupabaseClient.client.from("posts")
+                            .select(columns = Columns.raw("*, profiles(*)")) { filter { eq("author_id", user.id) } }
+                            .decodeList<Post>()
+
+                        val fetchedLikes = SupabaseClient.client.from("likes")
+                            .select { filter { eq("user_id", user.id) } }
+                            .decodeList<Like>()
+
+                        val fetchedComments = SupabaseClient.client.from("comments")
+                            .select(columns = Columns.raw("*, profiles(*)")) { filter { eq("author_id", user.id) } }
+                            .decodeList<Comment>()
+
+                        _userStats.value = UserStats(
+                            posts = fetchedPosts.size,
+                            likes = fetchedLikes.size,
+                            comments = fetchedComments.size
+                        )
+                    } catch (e: Exception) {
+                        println("STATS FETCH ERROR: ${e.message}")
+                    }
                 }
             } catch (e: Exception) {
                 println("FETCH ERROR: ${e.message}")

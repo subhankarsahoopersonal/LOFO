@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subha.lofo.R
 import com.subha.lofo.presentation.auth.AuthViewModel
+import com.subha.lofo.presentation.auth.UserStats // Added import for the stats data class
 
 // --- Unified Brand Colors ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -70,13 +71,13 @@ fun ProfileScreen(
     onLogoutClick: () -> Unit
 ) {
     val profile by viewModel.userProfile.collectAsState()
+    val stats by viewModel.userStats.collectAsState() // NEW: Collect the live stats
 
     LaunchedEffect(Unit) {
         viewModel.fetchUserProfile()
     }
 
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
-
     val appName = stringResource(id = R.string.app_name)
 
     val splitIndex = remember(appName) {
@@ -105,7 +106,6 @@ fun ProfileScreen(
                         fontFamily = appFont
                     )
                 },
-                // Removed the entire actions block from here
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBeige)
             )
         }
@@ -140,7 +140,8 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            UserStatsCard(appFont)
+            // Pass the real stats down to the card
+            UserStatsCard(appFont = appFont, stats = stats)
 
             Spacer(modifier = Modifier.height(24.dp))
 
@@ -178,8 +179,9 @@ fun ProfileAvatar() {
     }
 }
 
+// Updated to accept the live stats data
 @Composable
-fun UserStatsCard(appFont: FontFamily?) {
+fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -193,21 +195,21 @@ fun UserStatsCard(appFont: FontFamily?) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            StatItem(count = "24", label = "Posts", appFont = appFont)
+            StatItem(count = stats.posts.toString(), label = "Posts", appFont = appFont)
             HorizontalDivider(
                 modifier = Modifier
                     .height(32.dp)
                     .width(1.dp),
                 color = DividerColor
             )
-            StatItem(count = "18", label = "Comments", appFont = appFont)
+            StatItem(count = stats.likes.toString(), label = "Likes", appFont = appFont) // Changed to Likes
             HorizontalDivider(
                 modifier = Modifier
                     .height(32.dp)
                     .width(1.dp),
                 color = DividerColor
             )
-            StatItem(count = "12", label = "Saved", appFont = appFont)
+            StatItem(count = stats.comments.toString(), label = "Comments", appFont = appFont) // Changed to Comments
         }
     }
 }
