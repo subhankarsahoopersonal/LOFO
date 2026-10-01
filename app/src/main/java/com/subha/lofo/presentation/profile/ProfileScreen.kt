@@ -40,10 +40,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember // FIXED: Added missing import
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -51,34 +53,43 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.subha.lofo.R
 import com.subha.lofo.presentation.auth.AuthViewModel
 
-// --- Unified Brand Colors (Matches HomeScreen.kt) ---
+// --- Unified Brand Colors ---
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
 val TextGray = Color(0xFF6E6E6E)
 val PrimaryBlue = Color(0xFF385EFA)
 val DividerColor = Color(0xFFE5DCD0)
-val CardSurface = Color(0xFFFFFFFF) // Crisp white for cards to pop against AppBeige
+val CardSurface = Color(0xFFFFFFFF)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
-    viewModel: AuthViewModel, // Added ViewModel parameter
+    viewModel: AuthViewModel,
     onLogoutClick: () -> Unit
 ) {
-    // 1. Observe the profile data
     val profile by viewModel.userProfile.collectAsState()
 
-    // 2. Trigger the fetch once when the screen launches
     LaunchedEffect(Unit) {
         viewModel.fetchUserProfile()
     }
 
-    // Pulls your custom PlusJakartaSans font from the app theme
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
 
-    // Scaffold automatically handles the status bar padding so the header doesn't clip
+    val appName = stringResource(id = R.string.app_name)
+
+    val splitIndex = remember(appName) {
+        when {
+            appName.contains("&") -> appName.indexOf("&") + 1
+            appName.contains(" ") -> appName.indexOf(" ") + 1
+            else -> (appName.length + 1) / 2
+        }
+    }
+    val firstHalf = appName.take(splitIndex)
+    val secondHalf = appName.drop(splitIndex)
+
     Scaffold(
         containerColor = AppBeige,
         topBar = {
@@ -86,11 +97,12 @@ fun ProfileScreen(
                 title = {
                     Text(
                         text = buildAnnotatedString {
-                            withStyle(SpanStyle(color = TextDark)) { append("LO") }
-                            withStyle(SpanStyle(color = PrimaryBlue)) { append("FO") }
+                            withStyle(SpanStyle(color = TextDark)) { append(firstHalf) }
+                            withStyle(SpanStyle(color = PrimaryBlue)) { append(secondHalf) }
                         },
                         fontSize = 28.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = (-1).sp,
                         fontFamily = appFont
                     )
                 },
@@ -111,7 +123,7 @@ fun ProfileScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues) // THIS single line fixes the status bar overlap
+                .padding(paddingValues)
                 .padding(horizontal = 24.dp)
                 .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally
@@ -122,7 +134,6 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Replaced hardcoded name with dynamic state
             Text(
                 text = profile?.fullName ?: "Loading...",
                 fontSize = 24.sp,
@@ -130,7 +141,6 @@ fun ProfileScreen(
                 color = TextDark,
                 fontFamily = appFont
             )
-            // Replaced hardcoded branch and semester with dynamic state
             Text(
                 text = "${profile?.department ?: "No Department"} • ${profile?.semester ?: "No Semester"}",
                 fontSize = 14.sp,
@@ -144,7 +154,6 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Pass the action down to the menu
             ProfileMenu(appFont = appFont, onLogoutClick = onLogoutClick)
 
             Spacer(modifier = Modifier.height(40.dp))
@@ -159,7 +168,7 @@ fun ProfileAvatar() {
             modifier = Modifier.size(110.dp),
             shape = CircleShape,
             color = Color.LightGray
-        ) {} // Replace with AsyncImage when ready
+        ) {}
 
         Surface(
             modifier = Modifier
@@ -235,13 +244,11 @@ fun StatItem(count: String, label: String, appFont: FontFamily?) {
 @Composable
 fun ProfileMenu(appFont: FontFamily?, onLogoutClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // Empty lambdas added for buttons we haven't wired up yet
         ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont) {}
         ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont) {}
         ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont) {}
         ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont) {}
 
-        // Pass the action to the Log Out button
         ProfileMenuOption(
             icon = Icons.AutoMirrored.Filled.ExitToApp,
             title = "Log Out",
