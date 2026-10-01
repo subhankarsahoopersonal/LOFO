@@ -54,7 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subha.lofo.R
 import com.subha.lofo.presentation.auth.AuthViewModel
-import com.subha.lofo.presentation.auth.UserStats // Added import for the stats data class
+import com.subha.lofo.presentation.auth.UserStats
 
 // --- Unified Brand Colors ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -79,6 +79,16 @@ fun ProfileScreen(
 
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val appName = stringResource(id = R.string.app_name)
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val photoPickerLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        uri?.let {
+            // Simply pass the raw URI and Context straight to our upgraded ViewModel!
+            viewModel.uploadAvatar(it, context)
+        }
+    }
 
     val splitIndex = remember(appName) {
         when {
@@ -120,7 +130,16 @@ fun ProfileScreen(
         ) {
             Spacer(modifier = Modifier.height(24.dp))
 
-            ProfileAvatar()
+            ProfileAvatar(
+                avatarUrl = profile?.avatarUrl, // Will pull from your database
+                onCameraClick = {
+                    photoPickerLauncher.launch(
+                        androidx.activity.result.PickVisualMediaRequest(
+                            androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia.ImageOnly
+                        )
+                    )
+                }
+            )
 
             Spacer(modifier = Modifier.height(16.dp))
 
@@ -153,18 +172,32 @@ fun ProfileScreen(
 }
 
 @Composable
-fun ProfileAvatar() {
+fun ProfileAvatar(
+    avatarUrl: String?,
+    onCameraClick: () -> Unit
+) {
     Box(contentAlignment = Alignment.BottomEnd) {
+        // Automatically loads the image from Supabase, or shows a gray circle if null
         Surface(
             modifier = Modifier.size(110.dp),
             shape = CircleShape,
             color = Color.LightGray
-        ) {}
+        ) {
+            if (avatarUrl != null) {
+                coil.compose.AsyncImage(
+                    model = avatarUrl,
+                    contentDescription = "Profile Picture",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                )
+            }
+        }
 
         Surface(
             modifier = Modifier
                 .size(36.dp)
-                .offset(x = (-4).dp, y = (-4).dp),
+                .offset(x = (-4).dp, y = (-4).dp)
+                .clickable { onCameraClick() }, // Makes the camera button clickable!
             shape = CircleShape,
             color = PrimaryBlue,
             border = BorderStroke(3.dp, AppBeige)

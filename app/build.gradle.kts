@@ -97,4 +97,8 @@ dependencies {
 
     // Ktor networking engine (Required by Supabase)
     implementation("io.ktor:ktor-client-android:2.3.11")
+
+    implementation("io.coil-kt:coil-compose:2.6.0")
+
+    implementation("io.github.jan-tennert.supabase:storage-kt:2.X.X") // Use your current Supabase version
 }

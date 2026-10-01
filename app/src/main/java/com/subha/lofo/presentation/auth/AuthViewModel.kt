@@ -13,6 +13,7 @@ import io.github.jan.supabase.auth.providers.builtin.OTP
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
+import io.github.jan.supabase.storage.storage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -182,6 +183,50 @@ class AuthViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 println("FETCH ERROR: ${e.message}")
+            }
+        }
+    }
+
+    fun uploadAvatar(uri: android.net.Uri, context: android.content.Context) {
+        // Dispatchers.IO moves this heavy work off the UI thread!
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val userId = SupabaseClient.client.auth.currentUserOrNull()?.id
+                if (userId == null) return@launch
+
+                // 1. Read the image bytes safely in the background
+                val imageBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                if (imageBytes == null) throw Exception("Could not read image from gallery.")
+
+                val fileName = "${userId}_avatar.jpg"
+                val bucket = SupabaseClient.client.storage.from("avatars")
+
+                // 2. Upload to Supabase Storage
+                bucket.upload(fileName, imageBytes) {
+                    upsert = true
+                }
+
+                // 3. The Cache-Buster Trick: Add a timestamp so Coil knows it's a NEW image!
+                val publicUrl = bucket.publicUrl(fileName) + "?t=${System.currentTimeMillis()}"
+
+                // 4. Update the user's profile table
+                SupabaseClient.client.postgrest["profiles"]
+                    .update({ set("avatar_url", publicUrl) }) {
+                        filter { eq("id", userId) }
+                    }
+
+                // 5. Switch back to the Main Thread to update the UI and show a success popup!
+                withContext(Dispatchers.Main) {
+                    fetchUserProfile()
+                    android.widget.Toast.makeText(context, "Profile picture updated!", android.widget.Toast.LENGTH_SHORT).show()
+                }
+
+            } catch (e: Exception) {
+                e.printStackTrace()
+                // If it fails, show EXACTLY why in a popup (e.g., RLS error, Network error)
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, "Upload failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

@@ -1,9 +1,10 @@
 package com.subha.lofo.data.network
 
+import io.github.jan.supabase.auth.Auth
 import io.github.jan.supabase.createSupabaseClient
 import io.github.jan.supabase.postgrest.Postgrest
 import io.github.jan.supabase.realtime.Realtime
-import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.storage.Storage
 
 object SupabaseClient {
     // Replace these with your actual Supabase URL and Anon Key
@@ -17,5 +18,6 @@ object SupabaseClient {
         install(Postgrest)
         install(Realtime)
         install(Auth)
+        install(Storage)
     }
 }

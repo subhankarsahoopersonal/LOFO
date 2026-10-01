@@ -23,16 +23,19 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PeopleOutline
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 // --- Custom Color Palette ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -62,7 +66,7 @@ val TagBlueText = Color(0xFF4980F0)
 
 // --- Data Models ---
 enum class NotificationType {
-    COMMENT, SAVED, TEAMMATE, EVENT, ACADEMIC_POST, FOLLOWER, ANNOUNCEMENT, SYSTEM
+    COMMENT, LIKE, SAVED, TEAMMATE, EVENT, ACADEMIC_POST, FOLLOWER, ANNOUNCEMENT, SYSTEM // ADDED LIKE
 }
 
 data class NotificationItem(
@@ -71,31 +75,18 @@ data class NotificationItem(
     val title: String,
     val description: String,
     val timeAgo: String,
-    val isUnread: Boolean = false
+    val isUnread: Boolean = false,
+    val createdAt: String = "" // Added to help the ViewModel sort correctly
 )
 
 @Composable
 fun NotificationsScreen(
+    viewModel: NotificationsViewModel = viewModel(),
     onBackClick: () -> Unit
 ) {
-    val notifications = remember {
-        listOf(
-            "Today" to listOf(
-                NotificationItem("1", NotificationType.COMMENT, "New comment on your post", "Riya Verma commented on your post\n\"Can anyone share notes for DSA Unit 2?\"", "2h ago", true),
-                NotificationItem("2", NotificationType.SAVED, "Post saved", "Someone saved your post\n\"Lost my AirPods near the library\"", "4h ago", true),
-                NotificationItem("3", NotificationType.TEAMMATE, "New teammate request", "Karan Mehta wants to collaborate on\n\"Hackathon 2026\"", "6h ago", true)
-            ),
-            "Yesterday" to listOf(
-                NotificationItem("4", NotificationType.EVENT, "Event update", "Campus fest registrations are now open!", "1d ago"),
-                NotificationItem("5", NotificationType.ACADEMIC_POST, "New post in Academic Help", "Aarav Sharma posted \"DBMS Important PYQs\"", "1d ago"),
-                NotificationItem("6", NotificationType.FOLLOWER, "New follower", "Sneha Patil started following you", "1d ago")
-            ),
-            "Earlier" to listOf(
-                NotificationItem("7", NotificationType.ANNOUNCEMENT, "Announcement", "Library timings have been updated.", "3d ago"),
-                NotificationItem("8", NotificationType.SYSTEM, "System notification", "Your profile information was updated successfully.", "5d ago")
-            )
-        )
-    }
+    // 1. Observe our live database states
+    val groupedNotifications by viewModel.groupedNotifications.collectAsState()
+    val isLoading by viewModel.isLoading.collectAsState()
 
     Scaffold(
         containerColor = AppBeige,
@@ -103,25 +94,38 @@ fun NotificationsScreen(
             NotificationsHeader(onBackClick = onBackClick)
         }
     ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 20.dp),
-            contentPadding = PaddingValues(bottom = 40.dp)
-        ) {
-            notifications.forEach { (timeGroup, items) ->
-                item {
-                    Text(
-                        text = timeGroup,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = TextGray,
-                        modifier = Modifier.padding(top = 24.dp, bottom = 12.dp)
-                    )
-                }
-                items(items, key = { it.id }) { notification ->
-                    NotificationCard(notification = notification)
+        if (isLoading) {
+            Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = PrimaryBlue)
+            }
+        } else if (groupedNotifications.isEmpty()) {
+            Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
+                Text("No notifications yet.", color = TextGray, fontSize = 16.sp)
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(horizontal = 20.dp),
+                contentPadding = PaddingValues(bottom = 40.dp)
+            ) {
+                groupedNotifications.forEach { (timeGroup, items) ->
+                    item {
+                        Text(
+                            text = timeGroup,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = TextGray,
+                            modifier = Modifier.padding(top = 24.dp, bottom = 12.dp)
+                        )
+                    }
+                    items(items, key = { it.id }) { notification ->
+                        NotificationCard(
+                            notification = notification,
+                            onClick = { viewModel.markAsRead(notification.id) }
+                        )
+                    }
                 }
             }
         }
@@ -176,10 +180,14 @@ fun NotificationsHeader(onBackClick: () -> Unit) {
 }
 
 @Composable
-fun NotificationCard(notification: NotificationItem) {
-    // Map notification types directly to your official brand tag colors
+fun NotificationCard(
+    notification: NotificationItem,
+    onClick: () -> Unit
+) {
+    // We added the LIKE mapping here!
     val (iconVector, iconBgColor, iconColor) = when (notification.type) {
         NotificationType.COMMENT, NotificationType.ACADEMIC_POST -> Triple(Icons.Outlined.School, TagPurpleBg, TagPurpleText)
+        NotificationType.LIKE -> Triple(Icons.Outlined.FavoriteBorder, TagPurpleBg, TagPurpleText)
         NotificationType.SAVED, NotificationType.FOLLOWER -> Triple(Icons.Outlined.BookmarkBorder, TagGreenBg, TagGreenText)
         NotificationType.TEAMMATE -> Triple(Icons.Outlined.PeopleOutline, TagBlueBg, TagBlueText)
         NotificationType.EVENT, NotificationType.SYSTEM -> Triple(Icons.Outlined.Notifications, TagBlueBg, TagBlueText)
@@ -191,7 +199,7 @@ fun NotificationCard(notification: NotificationItem) {
             .fillMaxWidth()
             .padding(bottom = 12.dp)
             .clip(RoundedCornerShape(20.dp))
-            .clickable { /* Handle Click */ },
+            .clickable { onClick() }, // Triggers the markAsRead function
         color = SearchBg,
         shape = RoundedCornerShape(20.dp)
     ) {
