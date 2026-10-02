@@ -26,9 +26,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.LocalMall
@@ -38,18 +40,25 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -66,6 +75,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
@@ -115,12 +125,10 @@ fun getTimeAgo(createdAt: String?): String {
         } else {
             createdAt
         }
-
         val postTime = Instant.parse(timeString)
         val now = Instant.now()
         val duration = Duration.between(postTime, now)
         val seconds = duration.seconds
-
         when {
             seconds < 60 -> "Just now"
             seconds < 3600 -> "${seconds / 60}m"
@@ -153,20 +161,15 @@ fun HomeScreen(
     val pullToRefreshState = rememberPullToRefreshState()
 
     if (pullToRefreshState.isRefreshing) {
-        LaunchedEffect(true) {
-            viewModel.fetchPosts()
-        }
+        LaunchedEffect(true) { viewModel.fetchPosts() }
     }
 
     LaunchedEffect(isLoading) {
-        if (!isLoading) {
-            pullToRefreshState.endRefresh()
-        }
+        if (!isLoading) { pullToRefreshState.endRefresh() }
     }
 
     val uiPosts = remember(posts, selectedCategory, currentUserId, searchQuery) {
         val query = searchQuery.trim().lowercase()
-
         val filteredList = posts.filter { post ->
             val matchesCategory = if (selectedCategory == "All") true else post.category == selectedCategory
             val matchesSearch = if (query.isEmpty()) {
@@ -245,16 +248,9 @@ fun HomeScreen(
             ) {
                 item(contentType = "Header") {
                     Column {
-                        TopHeader(onNavigateToProfile = onNavigateToProfile,
-                            onNavigateToNotifications = onNavigateToNotifications)
-                        SearchBarSection(
-                            searchQuery = searchQuery,
-                            onSearchQueryChange = handleSearchQuery
-                        )
-                        CategoryChips(
-                            selectedCategory = selectedCategory,
-                            onCategorySelect = handleCategorySelect
-                        )
+                        TopHeader(onNavigateToProfile = onNavigateToProfile, onNavigateToNotifications = onNavigateToNotifications)
+                        SearchBarSection(searchQuery = searchQuery, onSearchQueryChange = handleSearchQuery)
+                        CategoryChips(selectedCategory = selectedCategory, onCategorySelect = handleCategorySelect)
                     }
                 }
 
@@ -284,11 +280,11 @@ fun HomeScreen(
                     ) { post ->
                         PostItem(
                             post = post,
-                            currentUserId = currentUserId, // NEW: Passes ID to hide report button for author
+                            currentUserId = currentUserId,
                             onPostClick = handlePostClick,
                             onLikeClick = handleLikeClick,
                             onReportClick = { id, reason ->
-                                viewModel.reportPost(id, reason, context) // NEW: Triggers the ViewModel function
+                                viewModel.reportPost(id, reason, context)
                             }
                         )
                     }
@@ -350,10 +346,7 @@ fun TopHeader(onNavigateToProfile: () -> Unit, onNavigateToNotifications: () -> 
 }
 
 @Composable
-fun SearchBarSection(
-    searchQuery: String,
-    onSearchQueryChange: (String) -> Unit
-) {
+fun SearchBarSection(searchQuery: String, onSearchQueryChange: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -365,14 +358,9 @@ fun SearchBarSection(
     ) {
         Icon(Icons.Outlined.Search, contentDescription = "Search", tint = TextDark)
         Spacer(modifier = Modifier.width(12.dp))
-
         Box(modifier = Modifier.weight(1f)) {
             if (searchQuery.isEmpty()) {
-                Text(
-                    text = "Search posts, people, topics...",
-                    color = TextGray,
-                    fontSize = 15.sp
-                )
+                Text(text = "Search posts, people, topics...", color = TextGray, fontSize = 15.sp)
             }
             BasicTextField(
                 value = searchQuery,
@@ -382,16 +370,12 @@ fun SearchBarSection(
                 modifier = Modifier.fillMaxWidth()
             )
         }
-
         if (searchQuery.isNotEmpty()) {
             Icon(
                 imageVector = Icons.Outlined.Close,
                 contentDescription = "Clear",
                 tint = TextDark,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { onSearchQueryChange("") }
-                    .padding(4.dp)
+                modifier = Modifier.clip(CircleShape).clickable { onSearchQueryChange("") }.padding(4.dp)
             )
         } else {
             Icon(Icons.Outlined.Tune, contentDescription = "Filter", tint = TextDark)
@@ -400,15 +384,9 @@ fun SearchBarSection(
 }
 
 @Composable
-fun CategoryChips(
-    selectedCategory: String,
-    onCategorySelect: (String) -> Unit
-) {
+fun CategoryChips(selectedCategory: String, onCategorySelect: (String) -> Unit) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(bottom = 24.dp)
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(bottom = 24.dp)
     ) {
         Spacer(modifier = Modifier.width(20.dp))
         Chip(text = "All", icon = null, isSelected = selectedCategory == "All", onClick = { onCategorySelect("All") })
@@ -424,17 +402,8 @@ fun CategoryChips(
 
 @Composable
 fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> Unit) {
-    val animatedBgColor by animateColorAsState(
-        targetValue = if (isSelected) PrimaryBlue else Color.Transparent,
-        animationSpec = tween(300),
-        label = "chipBgColor"
-    )
-
-    val animatedContentColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else TextDark,
-        animationSpec = tween(300),
-        label = "chipContentColor"
-    )
+    val animatedBgColor by animateColorAsState(targetValue = if (isSelected) PrimaryBlue else Color.Transparent, animationSpec = tween(300), label = "chipBgColor")
+    val animatedContentColor by animateColorAsState(targetValue = if (isSelected) Color.White else TextDark, animationSpec = tween(300), label = "chipContentColor")
 
     Row(
         modifier = Modifier
@@ -450,33 +419,25 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = animatedContentColor,
-                modifier = Modifier.size(16.dp)
-            )
+            Icon(imageVector = icon, contentDescription = null, tint = animatedContentColor, modifier = Modifier.size(16.dp))
             Spacer(modifier = Modifier.width(6.dp))
         }
-        Text(
-            text = text,
-            color = animatedContentColor,
-            fontSize = 14.sp,
-            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal
-        )
+        Text(text = text, color = animatedContentColor, fontSize = 14.sp, fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal)
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PostItem(
+    appFont: FontFamily? = MaterialTheme.typography.bodyLarge.fontFamily,
     post: PostUiModel,
-    currentUserId: String?, // NEW: Receives the user ID
+    currentUserId: String?,
     onPostClick: (String) -> Unit,
     onLikeClick: (String) -> Unit,
-    onReportClick: (String, String) -> Unit // NEW: Receives the report action
+    onReportClick: (String, String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var showReportDialog by remember { mutableStateOf(false) }
+    var showReportSheet by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -505,24 +466,39 @@ fun PostItem(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // --- NEW: 3-Dot Menu Logic ---
+                // --- UX UPDATED: Beautiful Custom Dropdown Menu ---
                 Box {
                     Icon(
                         Icons.Outlined.MoreHoriz,
                         contentDescription = "More",
                         tint = TextDark,
-                        modifier = Modifier.clickable { expanded = true }
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { expanded = true }
+                            .padding(4.dp)
                     )
-                    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                        // Hide report if it's their own post!
+
+                    // The dropdown now features rounded corners, padding, and sleek Material icons!
+                    androidx.compose.material3.DropdownMenu(
+                        expanded = expanded,
+                        onDismissRequest = { expanded = false },
+                        modifier = Modifier
+                            .background(SearchBg)
+                            .width(180.dp), // Gives it a nice, consistent width
+                    ) {
+                        val composeFont = MaterialTheme.typography.bodyLarge.fontFamily
+                        val mediumWeight = FontWeight.Medium
+
                         if (post.authorId != currentUserId) {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Report Post", color = Color.Red) },
-                                onClick = { expanded = false; showReportDialog = true }
+                            DropdownMenuItem(
+                                text = { Text("Report Post", color = Color.Red, fontFamily = composeFont, fontWeight = mediumWeight) },
+                                leadingIcon = { Icon(Icons.Outlined.Warning, contentDescription = null, tint = Color.Red) },
+                                onClick = { expanded = false; showReportSheet = true }
                             )
                         } else {
-                            androidx.compose.material3.DropdownMenuItem(
-                                text = { Text("Delete Post") },
+                            DropdownMenuItem(
+                                text = { Text("Delete Post", color = TextDark, fontFamily = composeFont, fontWeight = mediumWeight) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = TextDark) },
                                 onClick = { expanded = false }
                             )
                         }
@@ -554,68 +530,117 @@ fun PostItem(
         Spacer(modifier = Modifier.height(12.dp))
         HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
 
-        // --- NEW: Triggers the Dialog Overlay ---
-        if (showReportDialog) {
-            ReportDialog(
-                onDismiss = { showReportDialog = false },
+        // --- UX UPDATED: The Modern Bottom Sheet UI ---
+        if (showReportSheet) {
+            ReportBottomSheet(
+                onDismiss = { showReportSheet = false },
                 onSubmit = { reason ->
-                    showReportDialog = false
-                    onReportClick(post.id, reason) // Passes data back up to the ViewModel
+                    showReportSheet = false
+                    onReportClick(post.id, reason)
                 },
-                appFont = null
+                appFont = appFont
             )
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReportDialog(
+fun ReportBottomSheet(
     onDismiss: () -> Unit,
     onSubmit: (String) -> Unit,
-    appFont: androidx.compose.ui.text.font.FontFamily?
+    appFont: FontFamily?
 ) {
-    var selectedReason by remember { androidx.compose.runtime.mutableStateOf("Spam") }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedReason by remember { mutableStateOf<String?>(null) }
     val reasons = listOf("Spam", "Harassment", "Inappropriate Content", "Misinformation")
 
-    androidx.compose.material3.AlertDialog(
+    ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = SearchBg,
-        title = { Text("Report Post", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = TextDark, fontFamily = appFont) },
-        text = {
-            Column {
-                Text("Why are you reporting this post?", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
-                Spacer(modifier = Modifier.height(12.dp))
-                reasons.forEach { reason ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedReason = reason }
-                            .padding(vertical = 8.dp)
-                    ) {
-                        androidx.compose.material3.RadioButton(
-                            selected = selectedReason == reason,
-                            onClick = { selectedReason = reason },
-                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = PrimaryBlue)
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(bottom = 32.dp) // Extra padding for navigation bars
+        ) {
+            Text(
+                text = "Report Post",
+                fontWeight = FontWeight.Bold,
+                fontFamily = appFont,
+                fontSize = 22.sp,
+                color = TextDark
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Your report is anonymous. Why are you reporting this?",
+                color = TextGray,
+                fontFamily = appFont,
+                fontSize = 15.sp
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Replaced old radio buttons with modern selection rows
+            reasons.forEach { reason ->
+                val isSelected = selectedReason == reason
+                val bgColor by animateColorAsState(targetValue = if (isSelected) Color(0xFFFEE8E7) else Color.Transparent)
+                val textColor by animateColorAsState(targetValue = if (isSelected) Color(0xFFD32F2F) else TextDark)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .clickable { selectedReason = reason }
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        text = reason,
+                        color = textColor,
+                        fontFamily = appFont,
+                        fontSize = 16.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = Color(0xFFD32F2F),
+                            modifier = Modifier.size(22.dp)
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(reason, color = TextDark, fontFamily = appFont)
                     }
                 }
             }
-        },
-        confirmButton = {
-            androidx.compose.material3.Button(
-                onClick = { onSubmit(selectedReason) },
-                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Red)
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = { selectedReason?.let { onSubmit(it) } },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                enabled = selectedReason != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFE53935), // A strong, modern red
+                    disabledContainerColor = DividerColor,
+                    disabledContentColor = TextGray
+                )
             ) {
-                Text("Submit Report", color = Color.White, fontFamily = appFont)
-            }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) {
-                Text("Cancel", color = TextGray, fontFamily = appFont)
+                Text(
+                    text = "Submit Report",
+                    color = if (selectedReason != null) Color.White else TextGray,
+                    fontFamily = appFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
             }
         }
-    )
+    }
 }

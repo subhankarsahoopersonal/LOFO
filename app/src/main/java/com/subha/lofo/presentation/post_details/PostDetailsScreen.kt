@@ -28,13 +28,16 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -72,7 +75,7 @@ import coil.compose.AsyncImage
 import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
-import com.subha.lofo.presentation.feed.ReportDialog
+import com.subha.lofo.presentation.feed.ReportBottomSheet
 
 // --- App Colors ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -93,12 +96,13 @@ fun PostDetailsScreen(
 ) {
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val context = androidx.compose.ui.platform.LocalContext.current
-    var expanded by remember { mutableStateOf(false) }
-    var showReportDialog by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
 
-    // NEW: State to track which image is currently being previewed
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+
+    // UX UPDATED: Renamed state to trigger the Bottom Sheet
+    var showReportSheet by remember { mutableStateOf(false) }
 
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -137,19 +141,31 @@ fun PostDetailsScreen(
                     }
                 },
                 actions = {
+                    // --- UX UPDATED: Modern Top Bar Dropdown Menu ---
                     Box {
                         IconButton(onClick = { expanded = true }) {
                             Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = TextDark)
                         }
-                        androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            modifier = Modifier
+                                .background(SearchBg)
+                                .width(180.dp)
+                        ) {
+                            val composeFont = MaterialTheme.typography.bodyLarge.fontFamily
+                            val mediumWeight = FontWeight.Medium
+
                             if (post?.authorId != currentUserId) {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Report Post", color = Color.Red, fontFamily = appFont) },
-                                    onClick = { expanded = false; showReportDialog = true }
+                                DropdownMenuItem(
+                                    text = { Text("Report Post", color = Color.Red, fontFamily = composeFont, fontWeight = mediumWeight) },
+                                    leadingIcon = { Icon(Icons.Outlined.Warning, contentDescription = null, tint = Color.Red) },
+                                    onClick = { expanded = false; showReportSheet = true }
                                 )
                             } else {
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("Delete Post", fontFamily = appFont) },
+                                DropdownMenuItem(
+                                    text = { Text("Delete Post", color = TextDark, fontFamily = composeFont, fontWeight = mediumWeight) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = TextDark) },
                                     onClick = { expanded = false }
                                 )
                             }
@@ -229,7 +245,7 @@ fun PostDetailsScreen(
                         currentUserId = currentUserId,
                         appFont = appFont,
                         onLikeClick = { viewModel.toggleLike(postId) },
-                        onImageClick = { clickedUrl -> selectedImageUrl = clickedUrl } // Pass click action up
+                        onImageClick = { clickedUrl -> selectedImageUrl = clickedUrl }
                     )
                 }
                 item {
@@ -266,27 +282,25 @@ fun PostDetailsScreen(
         }
     }
 
-    // --- NEW: Full-Screen Image Preview Dialog ---
     if (selectedImageUrl != null) {
         Dialog(
             onDismissRequest = { selectedImageUrl = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false) // Makes it edge-to-edge
+            properties = DialogProperties(usePlatformDefaultWidth = false)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.9f))
-                    .clickable { selectedImageUrl = null }, // Tap anywhere in the background to close
+                    .clickable { selectedImageUrl = null },
                 contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
                     model = selectedImageUrl,
                     contentDescription = "Full Image Preview",
                     modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    contentScale = ContentScale.Fit // Shows the entire image dynamically
+                    contentScale = ContentScale.Fit
                 )
 
-                // Close button in the top right corner
                 IconButton(
                     onClick = { selectedImageUrl = null },
                     modifier = Modifier
@@ -304,11 +318,12 @@ fun PostDetailsScreen(
         }
     }
 
-    if (showReportDialog) {
-        ReportDialog(
-            onDismiss = { showReportDialog = false },
+    // --- UX UPDATED: Triggers the new Bottom Sheet component imported from HomeScreen.kt ---
+    if (showReportSheet) {
+        ReportBottomSheet(
+            onDismiss = { showReportSheet = false },
             onSubmit = { reason ->
-                showReportDialog = false
+                showReportSheet = false
                 viewModel.reportPost(postId, reason, context)
             },
             appFont = appFont
@@ -322,7 +337,7 @@ fun PostContentSection(
     currentUserId: String?,
     appFont: FontFamily?,
     onLikeClick: () -> Unit,
-    onImageClick: (String) -> Unit // NEW: Callback for image clicks
+    onImageClick: (String) -> Unit
 ) {
     val isLikedByMe = post.likes.any { it.userId == currentUserId }
     val likesCount = post.likes.size.toString()
@@ -406,7 +421,6 @@ fun PostContentSection(
             fontFamily = appFont
         )
 
-        // --- NEW: Square Images with Click Preview ---
         if (post.imageUrls.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))
             Row(
@@ -419,9 +433,9 @@ fun PostContentSection(
                         contentDescription = "Post Image",
                         modifier = Modifier
                             .weight(1f)
-                            .aspectRatio(1f) // This forces the image to be a perfect square!
+                            .aspectRatio(1f)
                             .clip(RoundedCornerShape(12.dp))
-                            .clickable { onImageClick(imageUrl) }, // Opens the preview dialog
+                            .clickable { onImageClick(imageUrl) },
                         contentScale = ContentScale.Crop
                     )
                 }
