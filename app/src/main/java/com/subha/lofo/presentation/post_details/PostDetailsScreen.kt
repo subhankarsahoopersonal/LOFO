@@ -265,7 +265,6 @@ fun PostContentSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // NEW: Main Post Author Image logic
             Surface(
                 modifier = Modifier.size(48.dp),
                 shape = CircleShape,
@@ -329,6 +328,27 @@ fun PostContentSection(
             color = TextDark,
             fontFamily = appFont
         )
+
+        // --- NEW: Display Post Images ---
+        if (post.imageUrls.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp) // Gap between the images
+            ) {
+                post.imageUrls.forEach { imageUrl ->
+                    AsyncImage(
+                        model = imageUrl,
+                        contentDescription = "Post Image",
+                        modifier = Modifier
+                            .weight(1f) // Ensures 1 image takes full width, or 2 images split 50/50 exactly!
+                            .height(250.dp) // Beautiful fixed height for the carousel
+                            .clip(RoundedCornerShape(12.dp)),
+                        contentScale = ContentScale.Crop // Prevents distortion
+                    )
+                }
+            }
+        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -422,7 +442,6 @@ fun CommentItem(comment: Comment, appFont: FontFamily?) {
             .padding(bottom = 20.dp),
         verticalAlignment = Alignment.Top
     ) {
-        // NEW: Commenter Image Logic
         Surface(
             modifier = Modifier.size(36.dp),
             shape = CircleShape,
