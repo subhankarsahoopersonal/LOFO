@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +27,7 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
@@ -64,6 +66,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
@@ -88,6 +92,9 @@ fun PostDetailsScreen(
 ) {
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     var commentText by remember { mutableStateOf("") }
+
+    // NEW: State to track which image is currently being previewed
+    var selectedImageUrl by remember { mutableStateOf<String?>(null) }
 
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -202,7 +209,8 @@ fun PostDetailsScreen(
                         post = post!!,
                         currentUserId = currentUserId,
                         appFont = appFont,
-                        onLikeClick = { viewModel.toggleLike(postId) }
+                        onLikeClick = { viewModel.toggleLike(postId) },
+                        onImageClick = { clickedUrl -> selectedImageUrl = clickedUrl } // Pass click action up
                     )
                 }
                 item {
@@ -238,6 +246,44 @@ fun PostDetailsScreen(
             }
         }
     }
+
+    // --- NEW: Full-Screen Image Preview Dialog ---
+    if (selectedImageUrl != null) {
+        Dialog(
+            onDismissRequest = { selectedImageUrl = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false) // Makes it edge-to-edge
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.9f))
+                    .clickable { selectedImageUrl = null }, // Tap anywhere in the background to close
+                contentAlignment = Alignment.Center
+            ) {
+                AsyncImage(
+                    model = selectedImageUrl,
+                    contentDescription = "Full Image Preview",
+                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    contentScale = ContentScale.Fit // Shows the entire image dynamically
+                )
+
+                // Close button in the top right corner
+                IconButton(
+                    onClick = { selectedImageUrl = null },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 48.dp, end = 16.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = "Close Preview",
+                        tint = Color.White,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -245,7 +291,8 @@ fun PostContentSection(
     post: Post,
     currentUserId: String?,
     appFont: FontFamily?,
-    onLikeClick: () -> Unit
+    onLikeClick: () -> Unit,
+    onImageClick: (String) -> Unit // NEW: Callback for image clicks
 ) {
     val isLikedByMe = post.likes.any { it.userId == currentUserId }
     val likesCount = post.likes.size.toString()
@@ -329,22 +376,23 @@ fun PostContentSection(
             fontFamily = appFont
         )
 
-        // --- NEW: Display Post Images ---
+        // --- NEW: Square Images with Click Preview ---
         if (post.imageUrls.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp) // Gap between the images
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 post.imageUrls.forEach { imageUrl ->
                     AsyncImage(
                         model = imageUrl,
                         contentDescription = "Post Image",
                         modifier = Modifier
-                            .weight(1f) // Ensures 1 image takes full width, or 2 images split 50/50 exactly!
-                            .height(250.dp) // Beautiful fixed height for the carousel
-                            .clip(RoundedCornerShape(12.dp)),
-                        contentScale = ContentScale.Crop // Prevents distortion
+                            .weight(1f)
+                            .aspectRatio(1f) // This forces the image to be a perfect square!
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onImageClick(imageUrl) }, // Opens the preview dialog
+                        contentScale = ContentScale.Crop
                     )
                 }
             }
