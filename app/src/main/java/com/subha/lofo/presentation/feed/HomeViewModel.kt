@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class HomeViewModel : ViewModel() {
 
@@ -118,6 +119,33 @@ class HomeViewModel : ViewModel() {
             } catch (e: Exception) {
                 // If Supabase rejects the like (e.g., network error), revert UI to truth
                 fetchPosts()
+            }
+        }
+    }
+
+    fun reportPost(postId: String, reason: String, context: android.content.Context) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            try {
+                val userId = _currentUserId.value ?: return@launch
+
+                // Using a Map so you don't need to create a whole new Data Class!
+                val reportData = mapOf(
+                    "post_id" to postId,
+                    "reporter_id" to userId,
+                    "reason" to reason
+                )
+
+                SupabaseClient.client.from("post_reports").insert(reportData)
+
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, "Report submitted. Thank you for keeping LO&FO safe.", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    // This catches your SQL trigger rate-limit error perfectly!
+                    val errorMsg = e.message ?: "Failed to report post"
+                    android.widget.Toast.makeText(context, errorMsg, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }

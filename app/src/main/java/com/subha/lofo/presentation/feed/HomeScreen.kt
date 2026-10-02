@@ -27,7 +27,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -38,7 +37,6 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,14 +55,15 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale // NEW
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +71,6 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import coil.compose.AsyncImage // NEW
 import java.time.Duration
 import java.time.Instant
 
@@ -105,7 +103,8 @@ data class PostUiModel(
     val likesCount: String,
     val commentsCount: String,
     val isLikedByMe: Boolean,
-    val avatarUrl: String? // NEW: Added this to pass the URL to the UI
+    val avatarUrl: String?,
+    val authorId: String?
 )
 
 fun getTimeAgo(createdAt: String?): String {
@@ -145,6 +144,7 @@ fun HomeScreen(
     onNavigateToNotifications: () -> Unit
 ) {
     val posts by viewModel.posts.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isLoading by viewModel.isLoading.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
@@ -208,7 +208,8 @@ fun HomeScreen(
                 likesCount = post.likes.size.toString(),
                 commentsCount = post.comments.size.toString(),
                 isLikedByMe = post.likes.any { it.userId == currentUserId },
-                avatarUrl = post.author?.avatarUrl // NEW: Extracting the image URL from the Profile data class
+                avatarUrl = post.author?.avatarUrl,
+                authorId = post.authorId
             )
         }
     }
@@ -283,8 +284,12 @@ fun HomeScreen(
                     ) { post ->
                         PostItem(
                             post = post,
+                            currentUserId = currentUserId, // NEW: Passes ID to hide report button for author
                             onPostClick = handlePostClick,
-                            onLikeClick = handleLikeClick
+                            onLikeClick = handleLikeClick,
+                            onReportClick = { id, reason ->
+                                viewModel.reportPost(id, reason, context) // NEW: Triggers the ViewModel function
+                            }
                         )
                     }
                 }
@@ -465,9 +470,14 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
 @Composable
 fun PostItem(
     post: PostUiModel,
+    currentUserId: String?, // NEW: Receives the user ID
     onPostClick: (String) -> Unit,
-    onLikeClick: (String) -> Unit
+    onLikeClick: (String) -> Unit,
+    onReportClick: (String, String) -> Unit // NEW: Receives the report action
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier
@@ -476,51 +486,51 @@ fun PostItem(
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                // NEW: Replaced the static Gray Box with the Coil AsyncImage
-                Surface(
-                    modifier = Modifier.size(44.dp),
-                    shape = CircleShape,
-                    color = Color.LightGray
-                ) {
+                Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = Color.LightGray) {
                     if (post.avatarUrl != null) {
-                        AsyncImage(
-                            model = post.avatarUrl,
-                            contentDescription = "Profile Picture",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop
-                        )
+                        coil.compose.AsyncImage(model = post.avatarUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                     } else {
-                        // Fallback icon if they haven't uploaded an avatar yet
                         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(
-                                imageVector = Icons.Outlined.PersonOutline,
-                                contentDescription = "Default Avatar",
-                                tint = Color.White,
-                                modifier = Modifier.size(24.dp)
-                            )
+                            Icon(Icons.Outlined.PersonOutline, contentDescription = null, tint = Color.White)
                         }
                     }
                 }
-
                 Spacer(modifier = Modifier.width(12.dp))
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(text = post.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
                     Text(text = post.branchTime, fontSize = 13.sp, color = TextGray)
                 }
-                Box(
-                    modifier = Modifier
-                        .background(post.tagBg, RoundedCornerShape(12.dp))
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
+                Box(modifier = Modifier.background(post.tagBg, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
                     Text(text = post.category, color = post.tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Icon(Icons.Outlined.MoreHoriz, contentDescription = "More", tint = TextDark)
+
+                // --- NEW: 3-Dot Menu Logic ---
+                Box {
+                    Icon(
+                        Icons.Outlined.MoreHoriz,
+                        contentDescription = "More",
+                        tint = TextDark,
+                        modifier = Modifier.clickable { expanded = true }
+                    )
+                    androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        // Hide report if it's their own post!
+                        if (post.authorId != currentUserId) {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Report Post", color = Color.Red) },
+                                onClick = { expanded = false; showReportDialog = true }
+                            )
+                        } else {
+                            androidx.compose.material3.DropdownMenuItem(
+                                text = { Text("Delete Post") },
+                                onClick = { expanded = false }
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(12.dp))
-
             if (post.title.isNotEmpty()) {
                 Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
                 Spacer(modifier = Modifier.height(4.dp))
@@ -528,41 +538,84 @@ fun PostItem(
             if (post.desc.isNotEmpty()) {
                 Text(text = post.desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
             }
-
             Spacer(modifier = Modifier.height(16.dp))
-
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { onLikeClick(post.id) }
-                ) {
-                    Icon(
-                        imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (post.isLikedByMe) Color.Red else TextDark,
-                        modifier = Modifier.size(22.dp)
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onLikeClick(post.id) }) {
+                    Icon(imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Like", tint = if (post.isLikedByMe) Color.Red else TextDark, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp)
                 }
                 Spacer(modifier = Modifier.width(24.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp)
-                }
-                Spacer(modifier = Modifier.width(24.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = "Share", color = TextDark, fontSize = 15.sp)
-                }
-                Spacer(modifier = Modifier.weight(1f))
-                Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Bookmark", tint = TextDark, modifier = Modifier.size(24.dp))
+                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp)
             }
         }
-
         Spacer(modifier = Modifier.height(12.dp))
         HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
+
+        // --- NEW: Triggers the Dialog Overlay ---
+        if (showReportDialog) {
+            ReportDialog(
+                onDismiss = { showReportDialog = false },
+                onSubmit = { reason ->
+                    showReportDialog = false
+                    onReportClick(post.id, reason) // Passes data back up to the ViewModel
+                },
+                appFont = null
+            )
+        }
     }
+}
+
+@Composable
+fun ReportDialog(
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+    appFont: androidx.compose.ui.text.font.FontFamily?
+) {
+    var selectedReason by remember { androidx.compose.runtime.mutableStateOf("Spam") }
+    val reasons = listOf("Spam", "Harassment", "Inappropriate Content", "Misinformation")
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SearchBg,
+        title = { Text("Report Post", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = TextDark, fontFamily = appFont) },
+        text = {
+            Column {
+                Text("Why are you reporting this post?", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
+                Spacer(modifier = Modifier.height(12.dp))
+                reasons.forEach { reason ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedReason = reason }
+                            .padding(vertical = 8.dp)
+                    ) {
+                        androidx.compose.material3.RadioButton(
+                            selected = selectedReason == reason,
+                            onClick = { selectedReason = reason },
+                            colors = androidx.compose.material3.RadioButtonDefaults.colors(selectedColor = PrimaryBlue)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(reason, color = TextDark, fontFamily = appFont)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(
+                onClick = { onSubmit(selectedReason) },
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = Color.Red)
+            ) {
+                Text("Submit Report", color = Color.White, fontFamily = appFont)
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text("Cancel", color = TextGray, fontFamily = appFont)
+            }
+        }
+    )
 }

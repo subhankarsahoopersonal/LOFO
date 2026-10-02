@@ -72,6 +72,7 @@ import coil.compose.AsyncImage
 import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
+import com.subha.lofo.presentation.feed.ReportDialog
 
 // --- App Colors ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -91,6 +92,9 @@ fun PostDetailsScreen(
     onBackClick: () -> Unit
 ) {
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var expanded by remember { mutableStateOf(false) }
+    var showReportDialog by remember { mutableStateOf(false) }
     var commentText by remember { mutableStateOf("") }
 
     // NEW: State to track which image is currently being previewed
@@ -133,8 +137,23 @@ fun PostDetailsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { /* More options */ }) {
-                        Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = TextDark)
+                    Box {
+                        IconButton(onClick = { expanded = true }) {
+                            Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = TextDark)
+                        }
+                        androidx.compose.material3.DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                            if (post?.authorId != currentUserId) {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Report Post", color = Color.Red, fontFamily = appFont) },
+                                    onClick = { expanded = false; showReportDialog = true }
+                                )
+                            } else {
+                                androidx.compose.material3.DropdownMenuItem(
+                                    text = { Text("Delete Post", fontFamily = appFont) },
+                                    onClick = { expanded = false }
+                                )
+                            }
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBeige)
@@ -283,6 +302,17 @@ fun PostDetailsScreen(
                 }
             }
         }
+    }
+
+    if (showReportDialog) {
+        ReportDialog(
+            onDismiss = { showReportDialog = false },
+            onSubmit = { reason ->
+                showReportDialog = false
+                viewModel.reportPost(postId, reason, context)
+            },
+            appFont = appFont
+        )
     }
 }
 
