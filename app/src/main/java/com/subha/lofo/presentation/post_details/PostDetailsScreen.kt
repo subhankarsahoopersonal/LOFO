@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -54,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
@@ -90,7 +94,6 @@ fun PostDetailsScreen(
     val comments by viewModel.comments.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
 
-    // NEW: Collect sort state
     val isNewestFirst by viewModel.isNewestFirst.collectAsState()
 
     LaunchedEffect(postId) {
@@ -203,7 +206,6 @@ fun PostDetailsScreen(
                     )
                 }
                 item {
-                    // NEW: Pass state and click listener to the Header
                     CommentsHeader(
                         commentsCount = comments.size,
                         isNewestFirst = isNewestFirst,
@@ -222,7 +224,7 @@ fun PostDetailsScreen(
                         )
                     }
                 } else {
-                    items(comments, key = { it.id }) { comment -> // Added key for smoother animation when reordering
+                    items(comments, key = { it.id }) { comment ->
                         CommentItem(
                             comment = comment,
                             appFont = appFont
@@ -253,7 +255,7 @@ fun PostContentSection(
     val regNumber = post.author?.registrationNumber ?: "Student"
 
     val postTime = try {
-        post.createdAt?.toRelativeTime() ?: "Just now"
+        post.createdAt.toRelativeTime()
     } catch (e: Exception) {
         "Just now"
     }
@@ -263,9 +265,30 @@ fun PostContentSection(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier.size(48.dp).background(Color.LightGray, CircleShape)
-            )
+            // NEW: Main Post Author Image logic
+            Surface(
+                modifier = Modifier.size(48.dp),
+                shape = CircleShape,
+                color = Color.LightGray
+            ) {
+                if (post.author?.avatarUrl != null) {
+                    AsyncImage(
+                        model = post.author.avatarUrl,
+                        contentDescription = "Profile Picture",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Outlined.PersonOutline,
+                            contentDescription = "Default Avatar",
+                            tint = Color.White,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            }
 
             Spacer(modifier = Modifier.width(12.dp))
 
@@ -348,7 +371,6 @@ fun PostContentSection(
     }
 }
 
-// NEW: Accepts parameters to toggle sort dynamically
 @Composable
 fun CommentsHeader(
     commentsCount: Int,
@@ -364,7 +386,6 @@ fun CommentsHeader(
         ) {
             Text("Comments ($commentsCount)", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = TextDark, fontFamily = appFont)
 
-            // Made this row fully clickable to trigger the sort toggle
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -401,19 +422,30 @@ fun CommentItem(comment: Comment, appFont: FontFamily?) {
             .padding(bottom = 20.dp),
         verticalAlignment = Alignment.Top
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .background(Color(0xFFE0E0E0), CircleShape),
-            contentAlignment = Alignment.Center
+        // NEW: Commenter Image Logic
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = CircleShape,
+            color = Color(0xFFE0E0E0)
         ) {
-            Text(
-                text = authorName.take(1).uppercase(),
-                color = Color.DarkGray,
-                fontWeight = FontWeight.Bold,
-                fontFamily = appFont,
-                fontSize = 16.sp
-            )
+            if (comment.author?.avatarUrl != null) {
+                AsyncImage(
+                    model = comment.author.avatarUrl,
+                    contentDescription = "Commenter Profile Picture",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop
+                )
+            } else {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Text(
+                        text = authorName.take(1).uppercase(),
+                        color = Color.DarkGray,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = appFont,
+                        fontSize = 16.sp
+                    )
+                }
+            }
         }
 
         Spacer(modifier = Modifier.width(12.dp))
