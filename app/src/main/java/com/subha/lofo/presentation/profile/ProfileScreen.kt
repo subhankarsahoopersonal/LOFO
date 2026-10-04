@@ -26,6 +26,7 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,7 +34,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -103,7 +103,8 @@ fun ProfileScreen(
     Scaffold(
         containerColor = AppBeige,
         topBar = {
-            TopAppBar(
+            // --- UX UPDATED: CenterAlignedTopAppBar guarantees perfect centering ---
+            CenterAlignedTopAppBar(
                 title = {
                     Text(
                         text = buildAnnotatedString {
@@ -116,7 +117,7 @@ fun ProfileScreen(
                         fontFamily = appFont
                     )
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBeige)
+                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = AppBeige)
             )
         }
     ) { paddingValues ->
