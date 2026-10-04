@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.School
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
@@ -466,7 +468,6 @@ fun PostItem(
                 }
                 Spacer(modifier = Modifier.width(12.dp))
 
-                // --- UX UPDATED: Beautiful Custom Dropdown Menu ---
                 Box {
                     Icon(
                         Icons.Outlined.MoreHoriz,
@@ -478,13 +479,12 @@ fun PostItem(
                             .padding(4.dp)
                     )
 
-                    // The dropdown now features rounded corners, padding, and sleek Material icons!
                     androidx.compose.material3.DropdownMenu(
                         expanded = expanded,
                         onDismissRequest = { expanded = false },
                         modifier = Modifier
                             .background(SearchBg)
-                            .width(180.dp), // Gives it a nice, consistent width
+                            .width(180.dp),
                     ) {
                         val composeFont = MaterialTheme.typography.bodyLarge.fontFamily
                         val mediumWeight = FontWeight.Medium
@@ -515,22 +515,51 @@ fun PostItem(
                 Text(text = post.desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
             }
             Spacer(modifier = Modifier.height(16.dp))
+
+            // --- FULL RESTORED ACTION ROW ---
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { onLikeClick(post.id) }) {
-                    Icon(imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, contentDescription = "Like", tint = if (post.isLikedByMe) Color.Red else TextDark, modifier = Modifier.size(22.dp))
+                // Like
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable { onLikeClick(post.id) }
+                ) {
+                    Icon(
+                        imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (post.isLikedByMe) Color.Red else TextDark,
+                        modifier = Modifier.size(22.dp)
+                    )
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp)
+                    Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp, fontFamily = appFont)
                 }
+
                 Spacer(modifier = Modifier.width(24.dp))
-                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp)
+
+                // Comment
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp, fontFamily = appFont)
+                }
+
+                Spacer(modifier = Modifier.width(24.dp))
+
+                // Share
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Share", color = TextDark, fontSize = 15.sp, fontFamily = appFont)
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                // Save
+                Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = TextDark, modifier = Modifier.size(24.dp))
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
         HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
 
-        // --- UX UPDATED: The Modern Bottom Sheet UI ---
         if (showReportSheet) {
             ReportBottomSheet(
                 onDismiss = { showReportSheet = false },
@@ -565,7 +594,7 @@ fun ReportBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp, vertical = 16.dp)
-                .padding(bottom = 32.dp) // Extra padding for navigation bars
+                .padding(bottom = 32.dp)
         ) {
             Text(
                 text = "Report Post",
@@ -584,7 +613,6 @@ fun ReportBottomSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Replaced old radio buttons with modern selection rows
             reasons.forEach { reason ->
                 val isSelected = selectedReason == reason
                 val bgColor by animateColorAsState(targetValue = if (isSelected) Color(0xFFFEE8E7) else Color.Transparent)
@@ -628,7 +656,7 @@ fun ReportBottomSheet(
                 shape = RoundedCornerShape(16.dp),
                 enabled = selectedReason != null,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFE53935), // A strong, modern red
+                    containerColor = Color(0xFFE53935),
                     disabledContainerColor = DividerColor,
                     disabledContentColor = TextGray
                 )

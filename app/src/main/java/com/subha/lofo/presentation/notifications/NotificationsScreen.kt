@@ -40,11 +40,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -140,16 +137,7 @@ fun NotificationsHeader(onBackClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp)
             .statusBarsPadding()
     ) {
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = TextDark)) { append("LO&") }
-                withStyle(SpanStyle(color = PrimaryBlue)) { append("FO") }
-            },
-            fontSize = 28.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = (-1).sp,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
+        // --- REMOVED LO&FO BRANDING TEXT HERE ---
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
