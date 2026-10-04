@@ -104,7 +104,8 @@ class NotificationsViewModel : ViewModel() {
                         description = description,
                         timeAgo = getTimeAgo(dto.createdAt),
                         isUnread = dto.isUnread,
-                        createdAt = dto.createdAt
+                        createdAt = dto.createdAt,
+                        postId = dto.postId // NEW: Connect the database ID to the UI model
                     )
                 }
 

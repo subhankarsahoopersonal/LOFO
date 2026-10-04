@@ -230,6 +230,9 @@ class MainActivity : ComponentActivity() {
                             com.subha.lofo.presentation.notifications.NotificationsScreen(
                                 onBackClick = {
                                     navController.popBackStack()
+                                },
+                                onPostClick = { postId -> // NEW: Handles the tap!
+                                    navController.navigate(route = "post_details/$postId")
                                 }
                             )
                         }

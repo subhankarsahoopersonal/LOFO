@@ -63,7 +63,7 @@ val TagBlueText = Color(0xFF4980F0)
 
 // --- Data Models ---
 enum class NotificationType {
-    COMMENT, LIKE, SAVED, TEAMMATE, EVENT, ACADEMIC_POST, FOLLOWER, ANNOUNCEMENT, SYSTEM // ADDED LIKE
+    COMMENT, LIKE, SAVED, TEAMMATE, EVENT, ACADEMIC_POST, FOLLOWER, ANNOUNCEMENT, SYSTEM
 }
 
 data class NotificationItem(
@@ -73,13 +73,15 @@ data class NotificationItem(
     val description: String,
     val timeAgo: String,
     val isUnread: Boolean = false,
-    val createdAt: String = "" // Added to help the ViewModel sort correctly
+    val createdAt: String = "",
+    val postId: String? = null // NEW: Now the UI knows which post this belongs to!
 )
 
 @Composable
 fun NotificationsScreen(
     viewModel: NotificationsViewModel = viewModel(),
-    onBackClick: () -> Unit
+    onBackClick: () -> Unit,
+    onPostClick: (String) -> Unit // NEW: Added this parameter to route to PostDetails
 ) {
     // 1. Observe our live database states
     val groupedNotifications by viewModel.groupedNotifications.collectAsState()
@@ -120,7 +122,13 @@ fun NotificationsScreen(
                     items(items, key = { it.id }) { notification ->
                         NotificationCard(
                             notification = notification,
-                            onClick = { viewModel.markAsRead(notification.id) }
+                            onClick = {
+                                viewModel.markAsRead(notification.id)
+                                // NEW: If it has a post ID, route the user there!
+                                if (notification.postId != null) {
+                                    onPostClick(notification.postId)
+                                }
+                            }
                         )
                     }
                 }
@@ -137,7 +145,7 @@ fun NotificationsHeader(onBackClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp)
             .statusBarsPadding()
     ) {
-        // --- REMOVED LO&FO BRANDING TEXT HERE ---
+        // LO&FO branding removed for a cleaner look
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +180,6 @@ fun NotificationCard(
     notification: NotificationItem,
     onClick: () -> Unit
 ) {
-    // We added the LIKE mapping here!
     val (iconVector, iconBgColor, iconColor) = when (notification.type) {
         NotificationType.COMMENT, NotificationType.ACADEMIC_POST -> Triple(Icons.Outlined.School, TagPurpleBg, TagPurpleText)
         NotificationType.LIKE -> Triple(Icons.Outlined.FavoriteBorder, TagPurpleBg, TagPurpleText)
@@ -187,7 +194,7 @@ fun NotificationCard(
             .fillMaxWidth()
             .padding(bottom = 12.dp)
             .clip(RoundedCornerShape(20.dp))
-            .clickable { onClick() }, // Triggers the markAsRead function
+            .clickable { onClick() },
         color = SearchBg,
         shape = RoundedCornerShape(20.dp)
     ) {
