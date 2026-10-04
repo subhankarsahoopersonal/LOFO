@@ -84,7 +84,6 @@ fun CreatePostScreen(
     var selectedCategory by remember { mutableStateOf(categories.first()) }
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
 
-    // Native Photo Picker limited to 2 images
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 2)
     ) { uris ->
@@ -173,7 +172,6 @@ fun CreatePostScreen(
                 )
             )
 
-            // --- IMAGE PICKER SECTION ---
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -219,10 +217,22 @@ fun CreatePostScreen(
                 onClick = {
                     if (title.isNotBlank() && description.isNotBlank()) {
                         isUploading = true
-                        viewModel.submitPost(title, description, selectedCategory, selectedImages, context) {
-                            isUploading = false
-                            onNavigateBack()
-                        }
+
+                        // --- UPDATED CALL: Now includes onError ---
+                        viewModel.submitPost(
+                            title = title,
+                            description = description,
+                            category = selectedCategory,
+                            images = selectedImages,
+                            context = context,
+                            onSuccess = {
+                                isUploading = false
+                                onNavigateBack()
+                            },
+                            onError = {
+                                isUploading = false // Stops the button from spinning forever!
+                            }
+                        )
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
