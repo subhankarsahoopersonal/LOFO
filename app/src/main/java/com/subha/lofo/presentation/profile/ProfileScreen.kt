@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -108,7 +107,6 @@ fun ProfileScreen(
     val stats by viewModel.userStats.collectAsState()
 
     var showMyPostsSheet by remember { mutableStateOf(false) }
-    // NEW: State for Edit Profile sheet
     var showEditProfileSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -204,7 +202,7 @@ fun ProfileScreen(
                 appFont = appFont,
                 onLogoutClick = onLogoutClick,
                 onMyPostsClick = { showMyPostsSheet = true },
-                onEditProfileClick = { showEditProfileSheet = true } // Trigger edit sheet
+                onEditProfileClick = { showEditProfileSheet = true }
             )
 
             Spacer(modifier = Modifier.height(40.dp))
@@ -218,7 +216,6 @@ fun ProfileScreen(
             )
         }
 
-        // --- NEW: Edit Profile Bottom Sheet ---
         if (showEditProfileSheet) {
             EditProfileBottomSheet(
                 viewModel = viewModel,
@@ -548,6 +545,8 @@ fun EditProfileBottomSheet(
     val dob = profile?.dob ?: ""
 
     val departments = listOf("Computer Science", "Electrical", "Mechanical", "Civil", "Electronics")
+
+    // REVERTED to your preferred format
     val semesters = listOf("1st Semester", "2nd Semester", "3rd Semester", "4th Semester", "5th Semester", "6th Semester", "7th Semester", "8th Semester")
 
     var expandedDept by remember { mutableStateOf(false) }
@@ -558,12 +557,14 @@ fun EditProfileBottomSheet(
         sheetState = sheetState,
         containerColor = AppBeige,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        // Note: ModalBottomSheet inherently handles standard navigation insets in newer Material3 versions,
+        // but adding explicit padding inside the scrollable column ensures content isn't trapped under the pill.
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
-                .navigationBarsPadding() // Smart Insets for keyboard!
+                // Remove navigationBarsPadding() from here, as it can fight with the BottomSheet's default behavior
                 .imePadding()
                 .verticalScroll(rememberScrollState())
         ) {
@@ -694,8 +695,7 @@ fun EditProfileBottomSheet(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(56.dp)
-                    .padding(bottom = 24.dp),
+                    .height(56.dp), // Removed the bottom padding from the button itself
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
             ) {
@@ -707,6 +707,10 @@ fun EditProfileBottomSheet(
                     fontSize = 16.sp
                 )
             }
+
+            // --- FIX: Add explicit spacing at the very bottom of the scrollable column ---
+            // This guarantees the button is pushed up away from the system navigation bar
+            Spacer(modifier = Modifier.height(48.dp))
         }
     }
 }
