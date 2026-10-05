@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -358,6 +359,7 @@ fun MyPostsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.75f) // --- FIX 1: Locks the sheet to exactly 75% of the screen height ---
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -404,17 +406,18 @@ fun MyPostsBottomSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            // --- FIX 2: Used .weight(1f) so empty states perfectly center and the list fills the remaining space safely ---
             if (selectedTab == "Resolved") {
-                // Placeholder for future Resolved features
-                Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text("No resolved posts yet.", color = TextGray, fontFamily = appFont)
                 }
             } else if (myPosts.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text("You haven't posted anything.", color = TextGray, fontFamily = appFont)
                 }
             } else {
                 LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
