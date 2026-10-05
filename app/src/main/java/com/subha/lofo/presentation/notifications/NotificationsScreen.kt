@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.outlined.ChatBubbleOutline // NEW: Imported the chat bubble icon
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PeopleOutline
@@ -74,16 +75,15 @@ data class NotificationItem(
     val timeAgo: String,
     val isUnread: Boolean = false,
     val createdAt: String = "",
-    val postId: String? = null // NEW: Now the UI knows which post this belongs to!
+    val postId: String? = null
 )
 
 @Composable
 fun NotificationsScreen(
     viewModel: NotificationsViewModel = viewModel(),
     onBackClick: () -> Unit,
-    onPostClick: (String) -> Unit // NEW: Added this parameter to route to PostDetails
+    onPostClick: (String) -> Unit
 ) {
-    // 1. Observe our live database states
     val groupedNotifications by viewModel.groupedNotifications.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
@@ -124,7 +124,6 @@ fun NotificationsScreen(
                             notification = notification,
                             onClick = {
                                 viewModel.markAsRead(notification.id)
-                                // NEW: If it has a post ID, route the user there!
                                 if (notification.postId != null) {
                                     onPostClick(notification.postId)
                                 }
@@ -145,8 +144,6 @@ fun NotificationsHeader(onBackClick: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 16.dp)
             .statusBarsPadding()
     ) {
-        // LO&FO branding removed for a cleaner look
-
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
@@ -180,8 +177,10 @@ fun NotificationCard(
     notification: NotificationItem,
     onClick: () -> Unit
 ) {
+    // --- UX UPDATED: Separated COMMENT from ACADEMIC_POST to give it a Chat Bubble icon ---
     val (iconVector, iconBgColor, iconColor) = when (notification.type) {
-        NotificationType.COMMENT, NotificationType.ACADEMIC_POST -> Triple(Icons.Outlined.School, TagPurpleBg, TagPurpleText)
+        NotificationType.COMMENT -> Triple(Icons.Outlined.ChatBubbleOutline, TagBlueBg, TagBlueText)
+        NotificationType.ACADEMIC_POST -> Triple(Icons.Outlined.School, TagPurpleBg, TagPurpleText)
         NotificationType.LIKE -> Triple(Icons.Outlined.FavoriteBorder, TagPurpleBg, TagPurpleText)
         NotificationType.SAVED, NotificationType.FOLLOWER -> Triple(Icons.Outlined.BookmarkBorder, TagGreenBg, TagGreenText)
         NotificationType.TEAMMATE -> Triple(Icons.Outlined.PeopleOutline, TagBlueBg, TagBlueText)
