@@ -67,7 +67,10 @@ class AuthViewModel : ViewModel() {
                     val profile = supabase.from("profiles")
                         .select { filter { eq("id", user?.id ?: "") } }
                         .decodeSingleOrNull<Profile>()
-                    profile != null
+
+                    // --- FIX: Check if the profile is ACTUALLY filled out ---
+                    // If the row exists but registrationNumber is null, they haven't done setup!
+                    profile != null && profile.registrationNumber != null
                 } catch (e: Exception) {
                     false
                 }
