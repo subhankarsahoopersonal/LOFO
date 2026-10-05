@@ -78,13 +78,14 @@ fun ProfileSetupScreen(viewModel: AuthViewModel, onBackClick: () -> Unit, onCont
     var department by remember { mutableStateOf("") }
     var dob by remember { mutableStateOf("") }
     var semester by remember { mutableStateOf("") }
-    // Dropdown States
+
     var departmentExpanded by remember { mutableStateOf(false) }
     var semesterExpanded by remember { mutableStateOf(false) }
 
-    // Dropdown Options
     val departmentOptions = listOf("Computer Science", "Information Technology", "Electrical", "Mechanical", "Civil")
-    val semesterOptions = listOf("Semester 1", "Semester 2", "Semester 3", "Semester 4", "Semester 5", "Semester 6", "Semester 7", "Semester 8")
+
+    // --- FIX: Updated this list to match your preferred format exactly ---
+    val semesterOptions = listOf("1st Semester", "2nd Semester", "3rd Semester", "4th Semester", "5th Semester", "6th Semester", "7th Semester", "8th Semester")
 
     val scrollState = rememberScrollState()
     var showDatePicker by remember { mutableStateOf(false) }
@@ -153,7 +154,6 @@ fun ProfileSetupScreen(viewModel: AuthViewModel, onBackClick: () -> Unit, onCont
 
                 Spacer(modifier = Modifier.height(32.dp))
 
-                // Profile Avatar
                 Box(
                     modifier = Modifier.align(Alignment.CenterHorizontally),
                     contentAlignment = Alignment.Center
@@ -340,7 +340,6 @@ fun ProfileSetupScreen(viewModel: AuthViewModel, onBackClick: () -> Unit, onCont
                             fullName = fullName,
                             regNo = regNumber,
                             department = department,
-                            // Format the date right as it gets passed:
                             dob = dob.split("/").reversed().joinToString("-"),
                             semester = semester,
                             onSuccess = {
