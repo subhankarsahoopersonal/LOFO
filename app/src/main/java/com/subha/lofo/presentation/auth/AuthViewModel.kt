@@ -21,13 +21,22 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// NEW: Data class to hold the live statistics
 data class UserStats(val posts: Int = 0, val likes: Int = 0, val comments: Int = 0)
 
 class AuthViewModel : ViewModel() {
     private val supabase = SupabaseClient.client
 
     var savedEmail: String = ""
+
+    private val _userProfile = MutableStateFlow<Profile?>(null)
+    val userProfile: StateFlow<Profile?> = _userProfile.asStateFlow()
+
+    private val _userStats = MutableStateFlow(UserStats())
+    val userStats: StateFlow<UserStats> = _userStats.asStateFlow()
+
+    // NEW: StateFlow to hold the user's specific posts for the Bottom Sheet
+    private val _myPosts = MutableStateFlow<List<Post>>(emptyList())
+    val myPosts: StateFlow<List<Post>> = _myPosts.asStateFlow()
 
     fun sendOtp(email: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
@@ -39,7 +48,6 @@ class AuthViewModel : ViewModel() {
                 onSuccess()
             } catch (e: Exception) {
                 e.printStackTrace()
-                android.util.Log.e("SupabaseAuth", "OTP Error: ${e.message}", e)
                 onError(e.localizedMessage ?: "Unknown error occurred")
             }
         }
@@ -110,15 +118,14 @@ class AuthViewModel : ViewModel() {
     ) {
         viewModelScope.launch {
             try {
-                val currentUser = com.subha.lofo.data.network.SupabaseClient.client
-                    .auth.currentUserOrNull()
+                val currentUser = SupabaseClient.client.auth.currentUserOrNull()
 
                 if (currentUser == null) {
                     onError("Error: User is not logged in.")
                     return@launch
                 }
 
-                val updatedProfile = com.subha.lofo.domain.model.Profile(
+                val updatedProfile = Profile(
                     id = currentUser.id,
                     fullName = fullName,
                     registrationNumber = regNo,
@@ -127,9 +134,7 @@ class AuthViewModel : ViewModel() {
                     semester = semester
                 )
 
-                com.subha.lofo.data.network.SupabaseClient.client
-                    .postgrest["profiles"]
-                    .upsert(updatedProfile)
+                SupabaseClient.client.postgrest["profiles"].upsert(updatedProfile)
 
                 onSuccess()
             } catch (e: Exception) {
@@ -138,13 +143,6 @@ class AuthViewModel : ViewModel() {
             }
         }
     }
-
-    private val _userProfile = MutableStateFlow<Profile?>(null)
-    val userProfile: StateFlow<Profile?> = _userProfile.asStateFlow()
-
-    // NEW: StateFlow to hold the live counts
-    private val _userStats = MutableStateFlow(UserStats())
-    val userStats: StateFlow<UserStats> = _userStats.asStateFlow()
 
     fun fetchUserProfile() {
         viewModelScope.launch {
@@ -158,10 +156,11 @@ class AuthViewModel : ViewModel() {
 
                     _userProfile.value = profile
 
-                    // NEW: Fetch all statistics using the same safe shapes we built for the Home feed
                     try {
                         val fetchedPosts = SupabaseClient.client.from("posts")
-                            .select(columns = Columns.raw("*, profiles(*)")) { filter { eq("author_id", user.id) } }
+                            .select(columns = Columns.raw("*, profiles(*)")) {
+                                filter { eq("author_id", user.id) }
+                            }
                             .decodeList<Post>()
 
                         val fetchedLikes = SupabaseClient.client.from("likes")
@@ -171,6 +170,9 @@ class AuthViewModel : ViewModel() {
                         val fetchedComments = SupabaseClient.client.from("comments")
                             .select(columns = Columns.raw("*, profiles(*)")) { filter { eq("author_id", user.id) } }
                             .decodeList<Comment>()
+
+                        // NEW: Save the posts to our state flow so the bottom sheet can read them
+                        _myPosts.value = fetchedPosts
 
                         _userStats.value = UserStats(
                             posts = fetchedPosts.size,
@@ -187,43 +189,55 @@ class AuthViewModel : ViewModel() {
         }
     }
 
+    // NEW: Function to rapidly delete a post from the bottom sheet
+    fun deletePost(postId: String, context: android.content.Context) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                SupabaseClient.client.from("posts").delete {
+                    filter { eq("id", postId) }
+                }
+
+                withContext(Dispatchers.Main) {
+                    // Update UI instantly
+                    val updatedList = _myPosts.value.filter { it.id != postId }
+                    _myPosts.value = updatedList
+                    _userStats.value = _userStats.value.copy(posts = updatedList.size)
+
+                    android.widget.Toast.makeText(context, "Post deleted successfully", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    android.widget.Toast.makeText(context, "Failed to delete: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
     fun uploadAvatar(uri: android.net.Uri, context: android.content.Context) {
-        // Dispatchers.IO moves this heavy work off the UI thread!
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 val userId = SupabaseClient.client.auth.currentUserOrNull()?.id
                 if (userId == null) return@launch
 
-                // 1. Read the image bytes safely in the background
                 val imageBytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 if (imageBytes == null) throw Exception("Could not read image from gallery.")
 
                 val fileName = "${userId}_avatar.jpg"
                 val bucket = SupabaseClient.client.storage.from("avatars")
 
-                // 2. Upload to Supabase Storage
-                bucket.upload(fileName, imageBytes) {
-                    upsert = true
-                }
+                bucket.upload(fileName, imageBytes) { upsert = true }
 
-                // 3. The Cache-Buster Trick: Add a timestamp so Coil knows it's a NEW image!
                 val publicUrl = bucket.publicUrl(fileName) + "?t=${System.currentTimeMillis()}"
 
-                // 4. Update the user's profile table
                 SupabaseClient.client.postgrest["profiles"]
-                    .update({ set("avatar_url", publicUrl) }) {
-                        filter { eq("id", userId) }
-                    }
+                    .update({ set("avatar_url", publicUrl) }) { filter { eq("id", userId) } }
 
-                // 5. Switch back to the Main Thread to update the UI and show a success popup!
                 withContext(Dispatchers.Main) {
                     fetchUserProfile()
                     android.widget.Toast.makeText(context, "Profile picture updated!", android.widget.Toast.LENGTH_SHORT).show()
                 }
 
             } catch (e: Exception) {
-                e.printStackTrace()
-                // If it fails, show EXACTLY why in a popup (e.g., RLS error, Network error)
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(context, "Upload failed: ${e.message}", android.widget.Toast.LENGTH_LONG).show()
                 }

@@ -1,10 +1,13 @@
 package com.subha.lofo.presentation.profile
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +17,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,24 +29,31 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Article
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -49,12 +61,16 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subha.lofo.R
+import com.subha.lofo.domain.model.Post
 import com.subha.lofo.presentation.auth.AuthViewModel
 import com.subha.lofo.presentation.auth.UserStats
+import java.time.Duration
+import java.time.Instant
 
 // --- Unified Brand Colors ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -64,6 +80,13 @@ val PrimaryBlue = Color(0xFF385EFA)
 val DividerColor = Color(0xFFE5DCD0)
 val CardSurface = Color(0xFFFFFFFF)
 
+val TagPurpleBg = Color(0xFFE9E4FE)
+val TagPurpleText = Color(0xFF7A59E3)
+val TagGreenBg = Color(0xFFDFF5E8)
+val TagGreenText = Color(0xFF2EA667)
+val TagBlueBg = Color(0xFFDFEAFF)
+val TagBlueText = Color(0xFF4980F0)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProfileScreen(
@@ -71,7 +94,10 @@ fun ProfileScreen(
     onLogoutClick: () -> Unit
 ) {
     val profile by viewModel.userProfile.collectAsState()
-    val stats by viewModel.userStats.collectAsState() // NEW: Collect the live stats
+    val stats by viewModel.userStats.collectAsState()
+
+    // NEW: State to control the visibility of our bottom sheet
+    var showMyPostsSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.fetchUserProfile()
@@ -85,7 +111,6 @@ fun ProfileScreen(
         contract = androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let {
-            // Simply pass the raw URI and Context straight to our upgraded ViewModel!
             viewModel.uploadAvatar(it, context)
         }
     }
@@ -103,7 +128,6 @@ fun ProfileScreen(
     Scaffold(
         containerColor = AppBeige,
         topBar = {
-            // --- UX UPDATED: CenterAlignedTopAppBar guarantees perfect centering ---
             CenterAlignedTopAppBar(
                 title = {
                     Text(
@@ -132,7 +156,7 @@ fun ProfileScreen(
             Spacer(modifier = Modifier.height(24.dp))
 
             ProfileAvatar(
-                avatarUrl = profile?.avatarUrl, // Will pull from your database
+                avatarUrl = profile?.avatarUrl,
                 onCameraClick = {
                     photoPickerLauncher.launch(
                         androidx.activity.result.PickVisualMediaRequest(
@@ -160,14 +184,26 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Pass the real stats down to the card
             UserStatsCard(appFont = appFont, stats = stats)
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            ProfileMenu(appFont = appFont, onLogoutClick = onLogoutClick)
+            ProfileMenu(
+                appFont = appFont,
+                onLogoutClick = onLogoutClick,
+                onMyPostsClick = { showMyPostsSheet = true } // Triggers the sheet!
+            )
 
             Spacer(modifier = Modifier.height(40.dp))
+        }
+
+        // --- NEW: The Modal Bottom Sheet ---
+        if (showMyPostsSheet) {
+            MyPostsBottomSheet(
+                viewModel = viewModel,
+                appFont = appFont,
+                onDismiss = { showMyPostsSheet = false }
+            )
         }
     }
 }
@@ -178,7 +214,6 @@ fun ProfileAvatar(
     onCameraClick: () -> Unit
 ) {
     Box(contentAlignment = Alignment.BottomEnd) {
-        // Automatically loads the image from Supabase, or shows a gray circle if null
         Surface(
             modifier = Modifier.size(110.dp),
             shape = CircleShape,
@@ -198,7 +233,7 @@ fun ProfileAvatar(
             modifier = Modifier
                 .size(36.dp)
                 .offset(x = (-4).dp, y = (-4).dp)
-                .clickable { onCameraClick() }, // Makes the camera button clickable!
+                .clickable { onCameraClick() },
             shape = CircleShape,
             color = PrimaryBlue,
             border = BorderStroke(3.dp, AppBeige)
@@ -213,7 +248,6 @@ fun ProfileAvatar(
     }
 }
 
-// Updated to accept the live stats data
 @Composable
 fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
     Surface(
@@ -230,20 +264,10 @@ fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             StatItem(count = stats.posts.toString(), label = "Posts", appFont = appFont)
-            HorizontalDivider(
-                modifier = Modifier
-                    .height(32.dp)
-                    .width(1.dp),
-                color = DividerColor
-            )
-            StatItem(count = stats.likes.toString(), label = "Likes", appFont = appFont) // Changed to Likes
-            HorizontalDivider(
-                modifier = Modifier
-                    .height(32.dp)
-                    .width(1.dp),
-                color = DividerColor
-            )
-            StatItem(count = stats.comments.toString(), label = "Comments", appFont = appFont) // Changed to Comments
+            HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
+            StatItem(count = stats.likes.toString(), label = "Likes", appFont = appFont)
+            HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
+            StatItem(count = stats.comments.toString(), label = "Comments", appFont = appFont)
         }
     }
 }
@@ -251,26 +275,19 @@ fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
 @Composable
 fun StatItem(count: String, label: String, appFont: FontFamily?) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = count,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            color = TextDark,
-            fontFamily = appFont
-        )
-        Text(
-            text = label,
-            fontSize = 12.sp,
-            color = TextGray,
-            fontFamily = appFont
-        )
+        Text(text = count, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextDark, fontFamily = appFont)
+        Text(text = label, fontSize = 12.sp, color = TextGray, fontFamily = appFont)
     }
 }
 
 @Composable
-fun ProfileMenu(appFont: FontFamily?, onLogoutClick: () -> Unit) {
+fun ProfileMenu(
+    appFont: FontFamily?,
+    onLogoutClick: () -> Unit,
+    onMyPostsClick: () -> Unit
+) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont) {}
+        ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont, onClick = onMyPostsClick)
         ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont) {}
         ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont) {}
         ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont) {}
@@ -309,25 +326,184 @@ fun ProfileMenuOption(
                 .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = contentColor
-            )
+            Icon(imageVector = icon, contentDescription = title, tint = contentColor)
             Spacer(modifier = Modifier.width(16.dp))
-            Text(
-                text = title,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                color = contentColor,
-                fontFamily = appFont
-            )
+            Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = contentColor, fontFamily = appFont)
             Spacer(modifier = Modifier.weight(1f))
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = "Navigate",
-                tint = TextGray.copy(alpha = 0.5f)
+            Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Navigate", tint = TextGray.copy(alpha = 0.5f))
+        }
+    }
+}
+
+// --- NEW COMPONENT: The "My Posts" Management Hub ---
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MyPostsBottomSheet(
+    viewModel: AuthViewModel,
+    appFont: FontFamily?,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val myPosts by viewModel.myPosts.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
+
+    var selectedTab by remember { mutableStateOf("Active") }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = AppBeige,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                text = "My Posts",
+                fontWeight = FontWeight.Bold,
+                fontFamily = appFont,
+                fontSize = 22.sp,
+                color = TextDark
             )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Segmented Tab Button
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFEFE8DF), RoundedCornerShape(12.dp))
+                    .padding(4.dp)
+            ) {
+                listOf("Active", "Resolved").forEach { tab ->
+                    val isSelected = selectedTab == tab
+                    val bgColor by animateColorAsState(if (isSelected) CardSurface else Color.Transparent)
+                    val textColor by animateColorAsState(if (isSelected) PrimaryBlue else TextGray)
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bgColor)
+                            .clickable { selectedTab = tab }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = tab,
+                            color = textColor,
+                            fontFamily = appFont,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 14.sp
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (selectedTab == "Resolved") {
+                // Placeholder for future Resolved features
+                Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                    Text("No resolved posts yet.", color = TextGray, fontFamily = appFont)
+                }
+            } else if (myPosts.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().height(150.dp), contentAlignment = Alignment.Center) {
+                    Text("You haven't posted anything.", color = TextGray, fontFamily = appFont)
+                }
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(myPosts, key = { it.id }) { post ->
+                        MyPostCompactCard(
+                            post = post,
+                            appFont = appFont,
+                            onDelete = { viewModel.deletePost(post.id, context) }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun MyPostCompactCard(
+    post: Post,
+    appFont: FontFamily?,
+    onDelete: () -> Unit
+) {
+    val tagBg = when (post.category) {
+        "Academic", "Academic Help" -> TagPurpleBg
+        "Lost & Found" -> TagGreenBg
+        else -> TagBlueBg
+    }
+    val tagText = when (post.category) {
+        "Academic", "Academic Help" -> TagPurpleText
+        "Lost & Found" -> TagGreenText
+        else -> TagBlueText
+    }
+
+    // A quick local helper to format the date
+    fun formatSimpleDate(createdAt: String): String {
+        return try {
+            val timeStr = if (!createdAt.endsWith("Z") && !createdAt.contains("+")) "${createdAt}Z" else createdAt
+            val instant = Instant.parse(timeStr)
+            val duration = Duration.between(instant, Instant.now())
+            when {
+                duration.toDays() > 0 -> "${duration.toDays()}d ago"
+                duration.toHours() > 0 -> "${duration.toHours()}h ago"
+                else -> "${duration.toMinutes()}m ago"
+            }
+        } catch (e: Exception) { "Just now" }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = CardSurface,
+        shadowElevation = 1.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(modifier = Modifier.background(tagBg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text(text = post.category, color = tagText, fontSize = 10.sp, fontWeight = FontWeight.Bold, fontFamily = appFont)
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(text = formatSimpleDate(post.createdAt), color = TextGray, fontSize = 12.sp, fontFamily = appFont)
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = post.title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = TextDark,
+                    fontFamily = appFont,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(Color(0xFFFEE8E7), CircleShape)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = "Delete",
+                    tint = Color(0xFFD32F2F),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
         }
     }
 }
