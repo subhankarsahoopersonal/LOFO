@@ -23,6 +23,13 @@ import kotlinx.coroutines.withContext
 
 data class UserStats(val posts: Int = 0, val likes: Int = 0, val comments: Int = 0)
 
+// Helper model to decode the intermediate saves table
+@kotlinx.serialization.Serializable
+data class SavedPostRecord(
+    @kotlinx.serialization.SerialName("post_id") val postId: String,
+    @kotlinx.serialization.SerialName("posts") val post: Post? = null
+)
+
 class AuthViewModel : ViewModel() {
     private val supabase = SupabaseClient.client
 
@@ -34,9 +41,12 @@ class AuthViewModel : ViewModel() {
     private val _userStats = MutableStateFlow(UserStats())
     val userStats: StateFlow<UserStats> = _userStats.asStateFlow()
 
-    // NEW: StateFlow to hold the user's specific posts for the Bottom Sheet
     private val _myPosts = MutableStateFlow<List<Post>>(emptyList())
     val myPosts: StateFlow<List<Post>> = _myPosts.asStateFlow()
+
+    // NEW: StateFlow for Saved Posts
+    private val _savedPosts = MutableStateFlow<List<Post>>(emptyList())
+    val savedPosts: StateFlow<List<Post>> = _savedPosts.asStateFlow()
 
     fun sendOtp(email: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
@@ -68,8 +78,6 @@ class AuthViewModel : ViewModel() {
                         .select { filter { eq("id", user?.id ?: "") } }
                         .decodeSingleOrNull<Profile>()
 
-                    // --- FIX: Check if the profile is ACTUALLY filled out ---
-                    // If the row exists but registrationNumber is null, they haven't done setup!
                     profile != null && profile.registrationNumber != null
                 } catch (e: Exception) {
                     false
@@ -174,7 +182,6 @@ class AuthViewModel : ViewModel() {
                             .select(columns = Columns.raw("*, profiles(*)")) { filter { eq("author_id", user.id) } }
                             .decodeList<Comment>()
 
-                        // NEW: Save the posts to our state flow so the bottom sheet can read them
                         _myPosts.value = fetchedPosts
 
                         _userStats.value = UserStats(
@@ -182,8 +189,21 @@ class AuthViewModel : ViewModel() {
                             likes = fetchedLikes.size,
                             comments = fetchedComments.size
                         )
+
+                        // NEW: Fetch Saved Posts
+                        // Note: Assumes a 'saves' table linking user_id to post_id, and joining with 'posts' and 'profiles'.
+                        // Adjust the table name ("saves") if yours is different (e.g., "bookmarks").
+                        val fetchedSaves = SupabaseClient.client.from("saves")
+                            .select(columns = Columns.raw("post_id, posts(*, profiles(*))")) {
+                                filter { eq("user_id", user.id) }
+                            }
+                            .decodeList<SavedPostRecord>()
+
+                        // Extract the actual Post objects that aren't null
+                        _savedPosts.value = fetchedSaves.mapNotNull { it.post }
+
                     } catch (e: Exception) {
-                        println("STATS FETCH ERROR: ${e.message}")
+                        println("STATS/SAVES FETCH ERROR: ${e.message}")
                     }
                 }
             } catch (e: Exception) {
@@ -192,7 +212,6 @@ class AuthViewModel : ViewModel() {
         }
     }
 
-    // NEW: Function to rapidly delete a post from the bottom sheet
     fun deletePost(postId: String, context: android.content.Context) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -201,7 +220,6 @@ class AuthViewModel : ViewModel() {
                 }
 
                 withContext(Dispatchers.Main) {
-                    // Update UI instantly
                     val updatedList = _myPosts.value.filter { it.id != postId }
                     _myPosts.value = updatedList
                     _userStats.value = _userStats.value.copy(posts = updatedList.size)
@@ -212,6 +230,30 @@ class AuthViewModel : ViewModel() {
                 withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(context, "Failed to delete: ${e.message}", android.widget.Toast.LENGTH_SHORT).show()
                 }
+            }
+        }
+    }
+
+    // NEW: Function to rapidly unsave a post via swipe
+    fun unsavePost(postId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val user = SupabaseClient.client.auth.currentUserOrNull() ?: return@launch
+
+                // Assumes table is named "saves"
+                SupabaseClient.client.from("saves").delete {
+                    filter {
+                        eq("user_id", user.id)
+                        eq("post_id", postId)
+                    }
+                }
+
+                withContext(Dispatchers.Main) {
+                    // Update UI instantly
+                    _savedPosts.value = _savedPosts.value.filter { it.id != postId }
+                }
+            } catch (e: Exception) {
+                println("UNSAVE ERROR: ${e.message}")
             }
         }
     }

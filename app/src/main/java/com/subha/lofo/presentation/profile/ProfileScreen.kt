@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -51,9 +52,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -101,13 +105,15 @@ val TagBlueText = Color(0xFF4980F0)
 @Composable
 fun ProfileScreen(
     viewModel: AuthViewModel,
-    onLogoutClick: () -> Unit
+    onLogoutClick: () -> Unit,
+    onNavigateToPostDetails: (String) -> Unit // NEW: So the saved sheet can route you!
 ) {
     val profile by viewModel.userProfile.collectAsState()
     val stats by viewModel.userStats.collectAsState()
 
     var showMyPostsSheet by remember { mutableStateOf(false) }
     var showEditProfileSheet by remember { mutableStateOf(false) }
+    var showSavedSheet by remember { mutableStateOf(false) } // NEW: Saved Sheet State
 
     LaunchedEffect(Unit) {
         viewModel.fetchUserProfile()
@@ -202,85 +208,54 @@ fun ProfileScreen(
                 appFont = appFont,
                 onLogoutClick = onLogoutClick,
                 onMyPostsClick = { showMyPostsSheet = true },
-                onEditProfileClick = { showEditProfileSheet = true }
+                onEditProfileClick = { showEditProfileSheet = true },
+                onSavedClick = { showSavedSheet = true } // Open Saved Sheet
             )
 
             Spacer(modifier = Modifier.height(40.dp))
         }
 
         if (showMyPostsSheet) {
-            MyPostsBottomSheet(
-                viewModel = viewModel,
-                appFont = appFont,
-                onDismiss = { showMyPostsSheet = false }
-            )
+            MyPostsBottomSheet(viewModel = viewModel, appFont = appFont, onDismiss = { showMyPostsSheet = false })
         }
 
         if (showEditProfileSheet) {
-            EditProfileBottomSheet(
+            EditProfileBottomSheet(viewModel = viewModel, appFont = appFont, onDismiss = { showEditProfileSheet = false })
+        }
+
+        // --- NEW: Saved Sheet ---
+        if (showSavedSheet) {
+            SavedFoundBottomSheet(
                 viewModel = viewModel,
                 appFont = appFont,
-                onDismiss = { showEditProfileSheet = false }
+                onDismiss = { showSavedSheet = false },
+                onPostClick = { postId ->
+                    showSavedSheet = false // Close sheet
+                    onNavigateToPostDetails(postId) // Navigate to details
+                }
             )
         }
     }
 }
 
 @Composable
-fun ProfileAvatar(
-    avatarUrl: String?,
-    onCameraClick: () -> Unit
-) {
+fun ProfileAvatar(avatarUrl: String?, onCameraClick: () -> Unit) {
     Box(contentAlignment = Alignment.BottomEnd) {
-        Surface(
-            modifier = Modifier.size(110.dp),
-            shape = CircleShape,
-            color = Color.LightGray
-        ) {
+        Surface(modifier = Modifier.size(110.dp), shape = CircleShape, color = Color.LightGray) {
             if (avatarUrl != null) {
-                coil.compose.AsyncImage(
-                    model = avatarUrl,
-                    contentDescription = "Profile Picture",
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = androidx.compose.ui.layout.ContentScale.Crop
-                )
+                coil.compose.AsyncImage(model = avatarUrl, contentDescription = "Profile Picture", modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
             }
         }
-
-        Surface(
-            modifier = Modifier
-                .size(36.dp)
-                .offset(x = (-4).dp, y = (-4).dp)
-                .clickable { onCameraClick() },
-            shape = CircleShape,
-            color = PrimaryBlue,
-            border = BorderStroke(3.dp, AppBeige)
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.CameraAlt,
-                contentDescription = "Change Avatar",
-                tint = Color.White,
-                modifier = Modifier.padding(6.dp)
-            )
+        Surface(modifier = Modifier.size(36.dp).offset(x = (-4).dp, y = (-4).dp).clickable { onCameraClick() }, shape = CircleShape, color = PrimaryBlue, border = BorderStroke(3.dp, AppBeige)) {
+            Icon(imageVector = Icons.Outlined.CameraAlt, contentDescription = "Change Avatar", tint = Color.White, modifier = Modifier.padding(6.dp))
         }
     }
 }
 
 @Composable
 fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = CardSurface,
-        shadowElevation = 2.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 20.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = CardSurface, shadowElevation = 2.dp) {
+        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             StatItem(count = stats.posts.toString(), label = "Posts", appFont = appFont)
             HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
             StatItem(count = stats.likes.toString(), label = "Likes", appFont = appFont)
@@ -299,57 +274,148 @@ fun StatItem(count: String, label: String, appFont: FontFamily?) {
 }
 
 @Composable
-fun ProfileMenu(
-    appFont: FontFamily?,
-    onLogoutClick: () -> Unit,
-    onMyPostsClick: () -> Unit,
-    onEditProfileClick: () -> Unit
-) {
+fun ProfileMenu(appFont: FontFamily?, onLogoutClick: () -> Unit, onMyPostsClick: () -> Unit, onEditProfileClick: () -> Unit, onSavedClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont, onClick = onMyPostsClick)
-        ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont) {}
+        ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont, onClick = onSavedClick)
         ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont, onClick = onEditProfileClick)
         ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont) {}
-
-        ProfileMenuOption(
-            icon = Icons.AutoMirrored.Filled.ExitToApp,
-            title = "Log Out",
-            appFont = appFont,
-            isDestructive = true,
-            onClick = onLogoutClick
-        )
+        ProfileMenuOption(icon = Icons.AutoMirrored.Filled.ExitToApp, title = "Log Out", appFont = appFont, isDestructive = true, onClick = onLogoutClick)
     }
 }
 
 @Composable
-fun ProfileMenuOption(
-    icon: ImageVector,
-    title: String,
-    appFont: FontFamily?,
-    isDestructive: Boolean = false,
-    onClick: () -> Unit
-) {
+fun ProfileMenuOption(icon: ImageVector, title: String, appFont: FontFamily?, isDestructive: Boolean = false, onClick: () -> Unit) {
     val contentColor = if (isDestructive) Color(0xFFE53935) else TextDark
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
-        color = CardSurface,
-        shadowElevation = 1.dp
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+    Surface(modifier = Modifier.fillMaxWidth().clickable { onClick() }, shape = RoundedCornerShape(16.dp), color = CardSurface, shadowElevation = 1.dp) {
+        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(imageVector = icon, contentDescription = title, tint = contentColor)
             Spacer(modifier = Modifier.width(16.dp))
             Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = contentColor, fontFamily = appFont)
             Spacer(modifier = Modifier.weight(1f))
             Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Navigate", tint = TextGray.copy(alpha = 0.5f))
+        }
+    }
+}
+
+// --- ALL BOTTOM SHEETS ---
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SavedFoundBottomSheet(
+    viewModel: AuthViewModel,
+    appFont: FontFamily?,
+    onDismiss: () -> Unit,
+    onPostClick: (String) -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val savedPosts by viewModel.savedPosts.collectAsState()
+    var selectedCategory by remember { mutableStateOf("All") }
+
+    // --- FIX: Updated categories to match your request perfectly ---
+    val categories = listOf("All", "Academic", "Lost & Found", "General")
+
+    // Filter logic
+    val filteredPosts = if (selectedCategory == "All") {
+        savedPosts
+    } else {
+        savedPosts.filter { it.category == selectedCategory }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = AppBeige,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.75f)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                text = "Saved Posts",
+                fontWeight = FontWeight.Bold,
+                fontFamily = appFont,
+                fontSize = 22.sp,
+                color = TextDark,
+                modifier = Modifier.padding(horizontal = 24.dp)
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Filter Chips
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(categories) { category ->
+                    val isSelected = selectedCategory == category
+                    val bgColor by animateColorAsState(if (isSelected) PrimaryBlue else Color(0xFFEFE8DF))
+                    val textColor by animateColorAsState(if (isSelected) Color.White else TextGray)
+
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(bgColor)
+                            .clickable { selectedCategory = category }
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                    ) {
+                        Text(text = category, color = textColor, fontFamily = appFont, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            if (filteredPosts.isEmpty()) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                    Text("No saved posts here.", color = TextGray, fontFamily = appFont)
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(bottom = 24.dp)
+                ) {
+                    items(filteredPosts, key = { it.id }) { post ->
+                        val dismissState = rememberSwipeToDismissBoxState(
+                            confirmValueChange = { dismissValue ->
+                                if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                                    viewModel.unsavePost(post.id)
+                                    true
+                                } else {
+                                    false
+                                }
+                            }
+                        )
+
+                        SwipeToDismissBox(
+                            state = dismissState,
+                            enableDismissFromStartToEnd = false,
+                            backgroundContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 24.dp, vertical = 6.dp)
+                                        .background(Color(0xFFFEE8E7), RoundedCornerShape(16.dp))
+                                        .padding(end = 24.dp),
+                                    contentAlignment = Alignment.CenterEnd
+                                ) {
+                                    Icon(imageVector = Icons.Outlined.Delete, contentDescription = "Unsave", tint = Color(0xFFD32F2F))
+                                }
+                            }
+                        ) {
+                            Box(modifier = Modifier.padding(horizontal = 24.dp, vertical = 6.dp)) {
+                                MyPostCompactCard(
+                                    post = post,
+                                    appFont = appFont,
+                                    onClick = { onPostClick(post.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -380,42 +446,20 @@ fun MyPostsBottomSheet(
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
-            Text(
-                text = "My Posts",
-                fontWeight = FontWeight.Bold,
-                fontFamily = appFont,
-                fontSize = 22.sp,
-                color = TextDark
-            )
+            Text(text = "My Posts", fontWeight = FontWeight.Bold, fontFamily = appFont, fontSize = 22.sp, color = TextDark)
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFFEFE8DF), RoundedCornerShape(12.dp))
-                    .padding(4.dp)
-            ) {
+            Row(modifier = Modifier.fillMaxWidth().background(Color(0xFFEFE8DF), RoundedCornerShape(12.dp)).padding(4.dp)) {
                 listOf("Active", "Resolved").forEach { tab ->
                     val isSelected = selectedTab == tab
                     val bgColor by animateColorAsState(if (isSelected) CardSurface else Color.Transparent)
                     val textColor by animateColorAsState(if (isSelected) PrimaryBlue else TextGray)
 
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(bgColor)
-                            .clickable { selectedTab = tab }
-                            .padding(vertical = 10.dp),
+                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(bgColor).clickable { selectedTab = tab }.padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = tab,
-                            color = textColor,
-                            fontFamily = appFont,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 14.sp
-                        )
+                        Text(text = tab, color = textColor, fontFamily = appFont, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium, fontSize = 14.sp)
                     }
                 }
             }
@@ -423,19 +467,11 @@ fun MyPostsBottomSheet(
             Spacer(modifier = Modifier.height(24.dp))
 
             if (selectedTab == "Resolved") {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("No resolved posts yet.", color = TextGray, fontFamily = appFont)
-                }
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("No resolved posts yet.", color = TextGray, fontFamily = appFont) }
             } else if (myPosts.isEmpty()) {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
-                    Text("You haven't posted anything.", color = TextGray, fontFamily = appFont)
-                }
+                Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { Text("You haven't posted anything.", color = TextGray, fontFamily = appFont) }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp)
-                ) {
+                LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
                     items(myPosts, key = { it.id }) { post ->
                         MyPostCompactCard(
                             post = post,
@@ -449,11 +485,13 @@ fun MyPostsBottomSheet(
     }
 }
 
+// Updated Card to handle regular clicks AND optional delete buttons
 @Composable
 fun MyPostCompactCard(
     post: Post,
     appFont: FontFamily?,
-    onDelete: () -> Unit
+    onClick: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null
 ) {
     val tagBg = when (post.category) {
         "Academic", "Academic Help" -> TagPurpleBg
@@ -480,15 +518,14 @@ fun MyPostCompactCard(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
         shape = RoundedCornerShape(16.dp),
         color = CardSurface,
         shadowElevation = 1.dp
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(modifier = Modifier.background(tagBg, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -498,34 +535,19 @@ fun MyPostCompactCard(
                     Text(text = formatSimpleDate(post.createdAt), color = TextGray, fontSize = 12.sp, fontFamily = appFont)
                 }
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = post.title,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 16.sp,
-                    color = TextDark,
-                    fontFamily = appFont,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark, fontFamily = appFont, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            IconButton(
-                onClick = onDelete,
-                modifier = Modifier
-                    .size(36.dp)
-                    .background(Color(0xFFFEE8E7), CircleShape)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = "Delete",
-                    tint = Color(0xFFD32F2F),
-                    modifier = Modifier.size(18.dp)
-                )
+            if (onDelete != null) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp).background(Color(0xFFFEE8E7), CircleShape)) {
+                    Icon(imageVector = Icons.Outlined.Delete, contentDescription = "Delete", tint = Color(0xFFD32F2F), modifier = Modifier.size(18.dp))
+                }
+            } else {
+                Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "View", tint = TextGray.copy(alpha = 0.5f))
             }
         }
     }
 }
 
-// --- NEW COMPONENT: Edit Profile Bottom Sheet ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditProfileBottomSheet(
@@ -540,13 +562,10 @@ fun EditProfileBottomSheet(
     var department by remember { mutableStateOf(profile?.department ?: "") }
     var semester by remember { mutableStateOf(profile?.semester ?: "") }
 
-    // We retain regNo and dob so the save function doesn't overwrite them with empty strings
     val regNo = profile?.registrationNumber ?: ""
     val dob = profile?.dob ?: ""
 
     val departments = listOf("Computer Science", "Electrical", "Mechanical", "Civil", "Electronics")
-
-    // REVERTED to your preferred format
     val semesters = listOf("1st Semester", "2nd Semester", "3rd Semester", "4th Semester", "5th Semester", "6th Semester", "7th Semester", "8th Semester")
 
     var expandedDept by remember { mutableStateOf(false) }
@@ -557,27 +576,13 @@ fun EditProfileBottomSheet(
         sheetState = sheetState,
         containerColor = AppBeige,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
-        // Note: ModalBottomSheet inherently handles standard navigation insets in newer Material3 versions,
-        // but adding explicit padding inside the scrollable column ensures content isn't trapped under the pill.
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                // Remove navigationBarsPadding() from here, as it can fight with the BottomSheet's default behavior
-                .imePadding()
-                .verticalScroll(rememberScrollState())
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).imePadding().verticalScroll(rememberScrollState())
         ) {
-            Text(
-                text = "Edit Profile",
-                fontWeight = FontWeight.Bold,
-                fontFamily = appFont,
-                fontSize = 22.sp,
-                color = TextDark
-            )
+            Text(text = "Edit Profile", fontWeight = FontWeight.Bold, fontFamily = appFont, fontSize = 22.sp, color = TextDark)
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Full Name Input
             OutlinedTextField(
                 value = fullName,
                 onValueChange = { fullName = it },
@@ -586,130 +591,46 @@ fun EditProfileBottomSheet(
                 shape = RoundedCornerShape(12.dp),
                 singleLine = true,
                 textStyle = LocalTextStyle.current.copy(fontFamily = appFont, color = TextDark),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = CardSurface,
-                    unfocusedContainerColor = CardSurface,
-                    focusedBorderColor = PrimaryBlue,
-                    unfocusedBorderColor = DividerColor
-                )
+                colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = CardSurface, unfocusedContainerColor = CardSurface, focusedBorderColor = PrimaryBlue, unfocusedBorderColor = DividerColor)
             )
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Department Dropdown
-            ExposedDropdownMenuBox(
-                expanded = expandedDept,
-                onExpandedChange = { expandedDept = it }
-            ) {
+            ExposedDropdownMenuBox(expanded = expandedDept, onExpandedChange = { expandedDept = it }) {
                 OutlinedTextField(
-                    value = department,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Department", color = TextGray) },
+                    value = department, onValueChange = {}, readOnly = true, label = { Text("Department", color = TextGray) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDept) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(),
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = CardSurface,
-                        unfocusedContainerColor = CardSurface,
-                        focusedBorderColor = PrimaryBlue,
-                        unfocusedBorderColor = DividerColor
-                    )
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = CardSurface, unfocusedContainerColor = CardSurface, focusedBorderColor = PrimaryBlue, unfocusedBorderColor = DividerColor)
                 )
-                ExposedDropdownMenu(
-                    expanded = expandedDept,
-                    onDismissRequest = { expandedDept = false },
-                    modifier = Modifier.background(CardSurface)
-                ) {
-                    departments.forEach { dept ->
-                        DropdownMenuItem(
-                            text = { Text(dept, color = TextDark) },
-                            onClick = {
-                                department = dept
-                                expandedDept = false
-                            }
-                        )
-                    }
+                ExposedDropdownMenu(expanded = expandedDept, onDismissRequest = { expandedDept = false }, modifier = Modifier.background(CardSurface)) {
+                    departments.forEach { dept -> DropdownMenuItem(text = { Text(dept, color = TextDark) }, onClick = { department = dept; expandedDept = false }) }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Semester Dropdown
-            ExposedDropdownMenuBox(
-                expanded = expandedSem,
-                onExpandedChange = { expandedSem = it }
-            ) {
+            ExposedDropdownMenuBox(expanded = expandedSem, onExpandedChange = { expandedSem = it }) {
                 OutlinedTextField(
-                    value = semester,
-                    onValueChange = {},
-                    readOnly = true,
-                    label = { Text("Semester", color = TextGray) },
+                    value = semester, onValueChange = {}, readOnly = true, label = { Text("Semester", color = TextGray) },
                     trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedSem) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .menuAnchor(),
+                    modifier = Modifier.fillMaxWidth().menuAnchor(),
                     shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = CardSurface,
-                        unfocusedContainerColor = CardSurface,
-                        focusedBorderColor = PrimaryBlue,
-                        unfocusedBorderColor = DividerColor
-                    )
+                    colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = CardSurface, unfocusedContainerColor = CardSurface, focusedBorderColor = PrimaryBlue, unfocusedBorderColor = DividerColor)
                 )
-                ExposedDropdownMenu(
-                    expanded = expandedSem,
-                    onDismissRequest = { expandedSem = false },
-                    modifier = Modifier.background(CardSurface)
-                ) {
-                    semesters.forEach { sem ->
-                        DropdownMenuItem(
-                            text = { Text(sem, color = TextDark) },
-                            onClick = {
-                                semester = sem
-                                expandedSem = false
-                            }
-                        )
-                    }
+                ExposedDropdownMenu(expanded = expandedSem, onDismissRequest = { expandedSem = false }, modifier = Modifier.background(CardSurface)) {
+                    semesters.forEach { sem -> DropdownMenuItem(text = { Text(sem, color = TextDark) }, onClick = { semester = sem; expandedSem = false }) }
                 }
             }
 
             Spacer(modifier = Modifier.height(32.dp))
 
             Button(
-                onClick = {
-                    viewModel.saveProfileData(
-                        fullName = fullName,
-                        regNo = regNo,
-                        department = department,
-                        dob = dob,
-                        semester = semester,
-                        onSuccess = {
-                            viewModel.fetchUserProfile() // Refresh UI instantly
-                            onDismiss()
-                        },
-                        onError = {}
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(56.dp), // Removed the bottom padding from the button itself
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
-            ) {
-                Text(
-                    text = "Save Changes",
-                    fontFamily = appFont,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    fontSize = 16.sp
-                )
-            }
+                onClick = { viewModel.saveProfileData(fullName = fullName, regNo = regNo, department = department, dob = dob, semester = semester, onSuccess = { viewModel.fetchUserProfile(); onDismiss() }, onError = {}) },
+                modifier = Modifier.fillMaxWidth().height(56.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+            ) { Text(text = "Save Changes", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp) }
 
-            // --- FIX: Add explicit spacing at the very bottom of the scrollable column ---
-            // This guarantees the button is pushed up away from the system navigation bar
             Spacer(modifier = Modifier.height(48.dp))
         }
     }

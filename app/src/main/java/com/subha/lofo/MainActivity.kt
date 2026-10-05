@@ -217,15 +217,17 @@ class MainActivity : ComponentActivity() {
                                 viewModel = authViewModel,
                                 onLogoutClick = {
                                     authViewModel.logout {
-                                        // Navigate to email screen and wipe the history so the user can't press 'Back' to return to the feed
                                         navController.navigate("email") {
                                             popUpTo(0) { inclusive = true }
                                         }
                                     }
+                                },
+                                // NEW: Passes the route command when a saved post is tapped!
+                                onNavigateToPostDetails = { postId ->
+                                    navController.navigate("post_details/$postId")
                                 }
                             )
                         }
-
                         composable(route = "notifications") {
                             com.subha.lofo.presentation.notifications.NotificationsScreen(
                                 onBackClick = {
