@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,13 +35,21 @@ import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -97,8 +107,9 @@ fun ProfileScreen(
     val profile by viewModel.userProfile.collectAsState()
     val stats by viewModel.userStats.collectAsState()
 
-    // NEW: State to control the visibility of our bottom sheet
     var showMyPostsSheet by remember { mutableStateOf(false) }
+    // NEW: State for Edit Profile sheet
+    var showEditProfileSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.fetchUserProfile()
@@ -192,18 +203,27 @@ fun ProfileScreen(
             ProfileMenu(
                 appFont = appFont,
                 onLogoutClick = onLogoutClick,
-                onMyPostsClick = { showMyPostsSheet = true } // Triggers the sheet!
+                onMyPostsClick = { showMyPostsSheet = true },
+                onEditProfileClick = { showEditProfileSheet = true } // Trigger edit sheet
             )
 
             Spacer(modifier = Modifier.height(40.dp))
         }
 
-        // --- NEW: The Modal Bottom Sheet ---
         if (showMyPostsSheet) {
             MyPostsBottomSheet(
                 viewModel = viewModel,
                 appFont = appFont,
                 onDismiss = { showMyPostsSheet = false }
+            )
+        }
+
+        // --- NEW: Edit Profile Bottom Sheet ---
+        if (showEditProfileSheet) {
+            EditProfileBottomSheet(
+                viewModel = viewModel,
+                appFont = appFont,
+                onDismiss = { showEditProfileSheet = false }
             )
         }
     }
@@ -285,12 +305,13 @@ fun StatItem(count: String, label: String, appFont: FontFamily?) {
 fun ProfileMenu(
     appFont: FontFamily?,
     onLogoutClick: () -> Unit,
-    onMyPostsClick: () -> Unit
+    onMyPostsClick: () -> Unit,
+    onEditProfileClick: () -> Unit
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ProfileMenuOption(icon = Icons.AutoMirrored.Outlined.Article, title = "My Posts", appFont = appFont, onClick = onMyPostsClick)
         ProfileMenuOption(icon = Icons.Outlined.BookmarkBorder, title = "Saved / Found", appFont = appFont) {}
-        ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont) {}
+        ProfileMenuOption(icon = Icons.Outlined.PersonOutline, title = "Edit Profile", appFont = appFont, onClick = onEditProfileClick)
         ProfileMenuOption(icon = Icons.Outlined.Settings, title = "Settings", appFont = appFont) {}
 
         ProfileMenuOption(
@@ -336,7 +357,6 @@ fun ProfileMenuOption(
     }
 }
 
-// --- NEW COMPONENT: The "My Posts" Management Hub ---
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MyPostsBottomSheet(
@@ -359,7 +379,7 @@ fun MyPostsBottomSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.75f) // --- FIX 1: Locks the sheet to exactly 75% of the screen height ---
+                .fillMaxHeight(0.75f)
                 .padding(horizontal = 24.dp)
                 .padding(bottom = 32.dp)
         ) {
@@ -372,7 +392,6 @@ fun MyPostsBottomSheet(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Segmented Tab Button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -406,7 +425,6 @@ fun MyPostsBottomSheet(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // --- FIX 2: Used .weight(1f) so empty states perfectly center and the list fills the remaining space safely ---
             if (selectedTab == "Resolved") {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                     Text("No resolved posts yet.", color = TextGray, fontFamily = appFont)
@@ -451,7 +469,6 @@ fun MyPostCompactCard(
         else -> TagBlueText
     }
 
-    // A quick local helper to format the date
     fun formatSimpleDate(createdAt: String): String {
         return try {
             val timeStr = if (!createdAt.endsWith("Z") && !createdAt.contains("+")) "${createdAt}Z" else createdAt
@@ -505,6 +522,189 @@ fun MyPostCompactCard(
                     contentDescription = "Delete",
                     tint = Color(0xFFD32F2F),
                     modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+    }
+}
+
+// --- NEW COMPONENT: Edit Profile Bottom Sheet ---
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditProfileBottomSheet(
+    viewModel: AuthViewModel,
+    appFont: FontFamily?,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val profile by viewModel.userProfile.collectAsState()
+
+    var fullName by remember { mutableStateOf(profile?.fullName ?: "") }
+    var department by remember { mutableStateOf(profile?.department ?: "") }
+    var semester by remember { mutableStateOf(profile?.semester ?: "") }
+
+    // We retain regNo and dob so the save function doesn't overwrite them with empty strings
+    val regNo = profile?.registrationNumber ?: ""
+    val dob = profile?.dob ?: ""
+
+    val departments = listOf("Computer Science", "Electrical", "Mechanical", "Civil", "Electronics")
+    val semesters = listOf("1st Semester", "2nd Semester", "3rd Semester", "4th Semester", "5th Semester", "6th Semester", "7th Semester", "8th Semester")
+
+    var expandedDept by remember { mutableStateOf(false) }
+    var expandedSem by remember { mutableStateOf(false) }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = AppBeige,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .navigationBarsPadding() // Smart Insets for keyboard!
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+        ) {
+            Text(
+                text = "Edit Profile",
+                fontWeight = FontWeight.Bold,
+                fontFamily = appFont,
+                fontSize = 22.sp,
+                color = TextDark
+            )
+            Spacer(modifier = Modifier.height(24.dp))
+
+            // Full Name Input
+            OutlinedTextField(
+                value = fullName,
+                onValueChange = { fullName = it },
+                label = { Text("Full Name", color = TextGray) },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                singleLine = true,
+                textStyle = LocalTextStyle.current.copy(fontFamily = appFont, color = TextDark),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = CardSurface,
+                    unfocusedContainerColor = CardSurface,
+                    focusedBorderColor = PrimaryBlue,
+                    unfocusedBorderColor = DividerColor
+                )
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Department Dropdown
+            ExposedDropdownMenuBox(
+                expanded = expandedDept,
+                onExpandedChange = { expandedDept = it }
+            ) {
+                OutlinedTextField(
+                    value = department,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Department", color = TextGray) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedDept) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = CardSurface,
+                        unfocusedContainerColor = CardSurface,
+                        focusedBorderColor = PrimaryBlue,
+                        unfocusedBorderColor = DividerColor
+                    )
+                )
+                ExposedDropdownMenu(
+                    expanded = expandedDept,
+                    onDismissRequest = { expandedDept = false },
+                    modifier = Modifier.background(CardSurface)
+                ) {
+                    departments.forEach { dept ->
+                        DropdownMenuItem(
+                            text = { Text(dept, color = TextDark) },
+                            onClick = {
+                                department = dept
+                                expandedDept = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Semester Dropdown
+            ExposedDropdownMenuBox(
+                expanded = expandedSem,
+                onExpandedChange = { expandedSem = it }
+            ) {
+                OutlinedTextField(
+                    value = semester,
+                    onValueChange = {},
+                    readOnly = true,
+                    label = { Text("Semester", color = TextGray) },
+                    trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedSem) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .menuAnchor(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = CardSurface,
+                        unfocusedContainerColor = CardSurface,
+                        focusedBorderColor = PrimaryBlue,
+                        unfocusedBorderColor = DividerColor
+                    )
+                )
+                ExposedDropdownMenu(
+                    expanded = expandedSem,
+                    onDismissRequest = { expandedSem = false },
+                    modifier = Modifier.background(CardSurface)
+                ) {
+                    semesters.forEach { sem ->
+                        DropdownMenuItem(
+                            text = { Text(sem, color = TextDark) },
+                            onClick = {
+                                semester = sem
+                                expandedSem = false
+                            }
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = {
+                    viewModel.saveProfileData(
+                        fullName = fullName,
+                        regNo = regNo,
+                        department = department,
+                        dob = dob,
+                        semester = semester,
+                        onSuccess = {
+                            viewModel.fetchUserProfile() // Refresh UI instantly
+                            onDismiss()
+                        },
+                        onError = {}
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp)
+                    .padding(bottom = 24.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
+            ) {
+                Text(
+                    text = "Save Changes",
+                    fontFamily = appFont,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White,
+                    fontSize = 16.sp
                 )
             }
         }
