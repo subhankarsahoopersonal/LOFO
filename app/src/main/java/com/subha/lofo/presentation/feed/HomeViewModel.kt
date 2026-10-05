@@ -15,6 +15,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+// NEW: A tiny data class just to grab the ID of unread notifications
+@Serializable
+data class UnreadCheck(val id: String)
 
 class HomeViewModel : ViewModel() {
 
@@ -33,6 +38,10 @@ class HomeViewModel : ViewModel() {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
+    // NEW: Live state for the blue dot
+    private val _hasUnreadNotifications = MutableStateFlow(false)
+    val hasUnreadNotifications: StateFlow<Boolean> = _hasUnreadNotifications.asStateFlow()
+
     init {
         fetchCurrentUser()
         fetchPosts()
@@ -47,13 +56,39 @@ class HomeViewModel : ViewModel() {
     }
 
     private fun fetchCurrentUser() {
-        // FIX: Directly grab the secure ID from the Auth session instead of querying the table
         _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
+    }
+
+    // NEW: Function to check if the user has any unread notifications
+    private fun checkUnreadNotifications() {
+        viewModelScope.launch {
+            try {
+                val userId = _currentUserId.value ?: return@launch
+                val unreadList = SupabaseClient.client.from("notifications")
+                    .select(columns = Columns.raw("id")) {
+                        filter {
+                            eq("user_id", userId)
+                            eq("is_unread", true)
+                        }
+                        // Limit to 1 because we only care IF one exists, not how many
+                        limit(1)
+                    }
+                    .decodeList<UnreadCheck>()
+
+                _hasUnreadNotifications.value = unreadList.isNotEmpty()
+            } catch (e: Exception) {
+                _hasUnreadNotifications.value = false
+            }
+        }
     }
 
     fun fetchPosts() {
         viewModelScope.launch {
             _isLoading.value = true
+
+            // NEW: Every time we refresh the feed, check for new notifications too!
+            checkUnreadNotifications()
+
             try {
                 val fetchedPosts = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles(*), comments(*)")) {
@@ -117,7 +152,6 @@ class HomeViewModel : ViewModel() {
                 }
 
             } catch (e: Exception) {
-                // If Supabase rejects the like (e.g., network error), revert UI to truth
                 fetchPosts()
             }
         }
@@ -128,7 +162,6 @@ class HomeViewModel : ViewModel() {
             try {
                 val userId = _currentUserId.value ?: return@launch
 
-                // Using a Map so you don't need to create a whole new Data Class!
                 val reportData = mapOf(
                     "post_id" to postId,
                     "reporter_id" to userId,
@@ -142,7 +175,6 @@ class HomeViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    // This catches your SQL trigger rate-limit error perfectly!
                     val errorMsg = e.message ?: "Failed to report post"
                     android.widget.Toast.makeText(context, errorMsg, android.widget.Toast.LENGTH_LONG).show()
                 }

@@ -160,6 +160,9 @@ fun HomeScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
 
+    // NEW: Observe the unread notification state
+    val hasUnreadNotifications by viewModel.hasUnreadNotifications.collectAsState()
+
     val pullToRefreshState = rememberPullToRefreshState()
 
     if (pullToRefreshState.isRefreshing) {
@@ -250,7 +253,12 @@ fun HomeScreen(
             ) {
                 item(contentType = "Header") {
                     Column {
-                        TopHeader(onNavigateToProfile = onNavigateToProfile, onNavigateToNotifications = onNavigateToNotifications)
+                        // NEW: Pass the state to the header
+                        TopHeader(
+                            onNavigateToProfile = onNavigateToProfile,
+                            onNavigateToNotifications = onNavigateToNotifications,
+                            hasUnreadNotifications = hasUnreadNotifications
+                        )
                         SearchBarSection(searchQuery = searchQuery, onSearchQueryChange = handleSearchQuery)
                         CategoryChips(selectedCategory = selectedCategory, onCategorySelect = handleCategorySelect)
                     }
@@ -304,7 +312,11 @@ fun HomeScreen(
 }
 
 @Composable
-fun TopHeader(onNavigateToProfile: () -> Unit, onNavigateToNotifications: () -> Unit) {
+fun TopHeader(
+    onNavigateToProfile: () -> Unit,
+    onNavigateToNotifications: () -> Unit,
+    hasUnreadNotifications: Boolean // NEW: Receive the state
+) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -337,7 +349,11 @@ fun TopHeader(onNavigateToProfile: () -> Unit, onNavigateToNotifications: () -> 
                     .padding(4.dp)
             ){
                 Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
-                Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
+
+                // NEW: Show the dot ONLY if true!
+                if (hasUnreadNotifications) {
+                    Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
+                }
             }
             Spacer(modifier = Modifier.width(16.dp))
             IconButton(onClick = onNavigateToProfile) {
@@ -516,9 +532,7 @@ fun PostItem(
             }
             Spacer(modifier = Modifier.height(16.dp))
 
-            // --- FULL RESTORED ACTION ROW ---
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                // Like
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clickable { onLikeClick(post.id) }
@@ -535,7 +549,6 @@ fun PostItem(
 
                 Spacer(modifier = Modifier.width(24.dp))
 
-                // Comment
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -544,7 +557,6 @@ fun PostItem(
 
                 Spacer(modifier = Modifier.width(24.dp))
 
-                // Share
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
                     Spacer(modifier = Modifier.width(6.dp))
@@ -553,7 +565,6 @@ fun PostItem(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // Save
                 Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = TextDark, modifier = Modifier.size(24.dp))
             }
         }
