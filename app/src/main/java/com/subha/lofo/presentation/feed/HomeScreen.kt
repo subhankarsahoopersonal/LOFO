@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Bookmark // NEW: Imported the filled bookmark!
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -86,7 +87,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.Duration
 import java.time.Instant
 
-// --- Custom Color Palette ---
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
 val TextGray = Color(0xFF6E6E6E)
@@ -94,7 +94,6 @@ val PrimaryBlue = Color(0xFF385EFA)
 val SearchBg = Color(0xFFFFFFFF)
 val DividerColor = Color(0xFFE5DCD0)
 
-// Tag Colors
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
 val TagGreenBg = Color(0xFFDFF5E8)
@@ -115,6 +114,7 @@ data class PostUiModel(
     val likesCount: String,
     val commentsCount: String,
     val isLikedByMe: Boolean,
+    val isSavedByMe: Boolean, // NEW: Added saved state
     val avatarUrl: String?,
     val authorId: String?
 )
@@ -159,9 +159,10 @@ fun HomeScreen(
     val currentUserId by viewModel.currentUserId.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
-
-    // NEW: Observe the unread notification state
     val hasUnreadNotifications by viewModel.hasUnreadNotifications.collectAsState()
+
+    // NEW: Observe saved post IDs
+    val savedPostIds by viewModel.savedPostIds.collectAsState()
 
     val pullToRefreshState = rememberPullToRefreshState()
 
@@ -173,7 +174,8 @@ fun HomeScreen(
         if (!isLoading) { pullToRefreshState.endRefresh() }
     }
 
-    val uiPosts = remember(posts, selectedCategory, currentUserId, searchQuery) {
+    // NEW: Added savedPostIds to the remember block to force recomposition when a save happens
+    val uiPosts = remember(posts, selectedCategory, currentUserId, searchQuery, savedPostIds) {
         val query = searchQuery.trim().lowercase()
         val filteredList = posts.filter { post ->
             val matchesCategory = if (selectedCategory == "All") true else post.category == selectedCategory
@@ -216,6 +218,7 @@ fun HomeScreen(
                 likesCount = post.likes.size.toString(),
                 commentsCount = post.comments.size.toString(),
                 isLikedByMe = post.likes.any { it.userId == currentUserId },
+                isSavedByMe = savedPostIds.contains(post.id), // NEW: Calculate if saved
                 avatarUrl = post.author?.avatarUrl,
                 authorId = post.authorId
             )
@@ -224,6 +227,7 @@ fun HomeScreen(
 
     val handlePostClick: (String) -> Unit = remember { { postId -> onPostClick(postId) } }
     val handleLikeClick: (String) -> Unit = remember { { postId -> viewModel.toggleLike(postId) } }
+    val handleSaveClick: (String) -> Unit = remember { { postId -> viewModel.toggleSave(postId) } } // NEW: Save handler
     val handleCategorySelect: (String) -> Unit = remember { { cat -> viewModel.setCategory(cat) } }
     val handleSearchQuery: (String) -> Unit = remember { { text -> viewModel.updateSearchQuery(text) } }
 
@@ -253,7 +257,6 @@ fun HomeScreen(
             ) {
                 item(contentType = "Header") {
                     Column {
-                        // NEW: Pass the state to the header
                         TopHeader(
                             onNavigateToProfile = onNavigateToProfile,
                             onNavigateToNotifications = onNavigateToNotifications,
@@ -293,6 +296,7 @@ fun HomeScreen(
                             currentUserId = currentUserId,
                             onPostClick = handlePostClick,
                             onLikeClick = handleLikeClick,
+                            onSaveClick = handleSaveClick, // NEW: Pass it down
                             onReportClick = { id, reason ->
                                 viewModel.reportPost(id, reason, context)
                             }
@@ -315,7 +319,7 @@ fun HomeScreen(
 fun TopHeader(
     onNavigateToProfile: () -> Unit,
     onNavigateToNotifications: () -> Unit,
-    hasUnreadNotifications: Boolean // NEW: Receive the state
+    hasUnreadNotifications: Boolean
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -349,8 +353,6 @@ fun TopHeader(
                     .padding(4.dp)
             ){
                 Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
-
-                // NEW: Show the dot ONLY if true!
                 if (hasUnreadNotifications) {
                     Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
                 }
@@ -452,6 +454,7 @@ fun PostItem(
     currentUserId: String?,
     onPostClick: (String) -> Unit,
     onLikeClick: (String) -> Unit,
+    onSaveClick: (String) -> Unit, // NEW Parameter
     onReportClick: (String, String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -565,7 +568,15 @@ fun PostItem(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = TextDark, modifier = Modifier.size(24.dp))
+                // NEW: The Save Icon is now functional!
+                Icon(
+                    imageVector = if (post.isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = "Save",
+                    tint = if (post.isSavedByMe) PrimaryBlue else TextDark,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable { onSaveClick(post.id) }
+                )
             }
         }
         Spacer(modifier = Modifier.height(12.dp))

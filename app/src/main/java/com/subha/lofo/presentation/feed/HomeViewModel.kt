@@ -52,7 +52,6 @@ class HomeViewModel : ViewModel() {
     private val _hasUnreadNotifications = MutableStateFlow(false)
     val hasUnreadNotifications: StateFlow<Boolean> = _hasUnreadNotifications.asStateFlow()
 
-    // NEW: State to hold saved post IDs
     private val _savedPostIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPostIds: StateFlow<Set<String>> = _savedPostIds.asStateFlow()
 
@@ -102,7 +101,6 @@ class HomeViewModel : ViewModel() {
             var tempPosts = emptyList<Post>()
             var fetchFailed = false
 
-            // 1. Fetch Posts - FIXED AMBIGUOUS RELATIONSHIP HERE!
             try {
                 tempPosts = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*), comments(*)")) {
@@ -114,7 +112,6 @@ class HomeViewModel : ViewModel() {
                 println("🚨 POSTS FETCH ERROR: ${e.message}")
             }
 
-            // 2. Fetch Likes
             val fetchedLikes = try {
                 SupabaseClient.client.from("likes").select().decodeList<Like>()
             } catch (e: Exception) {
@@ -122,7 +119,6 @@ class HomeViewModel : ViewModel() {
                 emptyList()
             }
 
-            // 3. Fetch Saves
             val currentUserId = _currentUserId.value
             if (currentUserId != null) {
                 try {
@@ -151,23 +147,24 @@ class HomeViewModel : ViewModel() {
 
     fun toggleLike(postId: String) {
         viewModelScope.launch {
+            val currentUserId = _currentUserId.value ?: return@launch
+            val postToUpdate = _posts.value.find { it.id == postId } ?: return@launch
+            val hasLiked = postToUpdate.likes.any { it.userId == currentUserId }
+
+            // Optimistic UI
+            val updatedPosts = _posts.value.map { post ->
+                if (post.id == postId) {
+                    val newLikes = if (hasLiked) {
+                        post.likes.filter { it.userId != currentUserId }
+                    } else {
+                        post.likes + Like(postId = postId, userId = currentUserId)
+                    }
+                    post.copy(likes = newLikes)
+                } else post
+            }
+            _posts.value = updatedPosts
+
             try {
-                val currentUserId = _currentUserId.value ?: return@launch
-                val postToUpdate = _posts.value.find { it.id == postId } ?: return@launch
-                val hasLiked = postToUpdate.likes.any { it.userId == currentUserId }
-
-                val updatedPosts = _posts.value.map { post ->
-                    if (post.id == postId) {
-                        val newLikes = if (hasLiked) {
-                            post.likes.filter { it.userId != currentUserId }
-                        } else {
-                            post.likes + Like(postId = postId, userId = currentUserId)
-                        }
-                        post.copy(likes = newLikes)
-                    } else post
-                }
-                _posts.value = updatedPosts
-
                 if (hasLiked) {
                     SupabaseClient.client.from("likes").delete {
                         filter {
@@ -180,23 +177,26 @@ class HomeViewModel : ViewModel() {
                     SupabaseClient.client.from("likes").insert(newLike)
                 }
             } catch (e: Exception) {
-                fetchPosts()
+                println("🚨 SUPABASE LIKE ERROR: ${e.message}")
+                fetchPosts() // Fallback if it fails
             }
         }
     }
 
     fun toggleSave(postId: String) {
         viewModelScope.launch {
+            val currentUserId = _currentUserId.value ?: return@launch
+            val isCurrentlySaved = _savedPostIds.value.contains(postId)
+
+            // 1. Optimistic Update (Immediate UI response)
+            _savedPostIds.value = if (isCurrentlySaved) {
+                _savedPostIds.value - postId
+            } else {
+                _savedPostIds.value + postId
+            }
+
+            // 2. Network Call
             try {
-                val currentUserId = _currentUserId.value ?: return@launch
-                val isCurrentlySaved = _savedPostIds.value.contains(postId)
-
-                _savedPostIds.value = if (isCurrentlySaved) {
-                    _savedPostIds.value - postId
-                } else {
-                    _savedPostIds.value + postId
-                }
-
                 if (isCurrentlySaved) {
                     SupabaseClient.client.from("saves").delete {
                         filter {
@@ -209,7 +209,16 @@ class HomeViewModel : ViewModel() {
                     SupabaseClient.client.from("saves").insert(newSave)
                 }
             } catch (e: Exception) {
-                fetchPosts()
+                // 3. Revert local state and print exact error!
+                println("🚨 SUPABASE SAVE ERROR: ${e.message}")
+                println("🚨 FULL ERROR: $e")
+                e.printStackTrace()
+
+                _savedPostIds.value = if (isCurrentlySaved) {
+                    _savedPostIds.value + postId // Re-add it since delete failed
+                } else {
+                    _savedPostIds.value - postId // Remove it since insert failed
+                }
             }
         }
     }
