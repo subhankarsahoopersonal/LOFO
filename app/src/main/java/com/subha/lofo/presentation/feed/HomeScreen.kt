@@ -82,9 +82,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType // NEW: Haptics import
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalHapticFeedback // NEW: Haptics import
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -174,10 +174,17 @@ fun HomeScreen(
     val hasUnreadNotifications by viewModel.hasUnreadNotifications.collectAsState()
     val savedPostIds by viewModel.savedPostIds.collectAsState()
 
+    // NEW: Grab haptics for the entire screen so the pull-to-refresh can use it
+    val haptics = LocalHapticFeedback.current
+
     val pullToRefreshState = rememberPullToRefreshState()
 
-    if (pullToRefreshState.isRefreshing) {
-        LaunchedEffect(true) { viewModel.fetchPosts() }
+    // NEW: Trigger the exact moment the pull-to-refresh snaps into place!
+    LaunchedEffect(pullToRefreshState.isRefreshing) {
+        if (pullToRefreshState.isRefreshing) {
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) // The mechanical snap!
+            viewModel.fetchPosts()
+        }
     }
 
     LaunchedEffect(isLoading) {
@@ -473,7 +480,6 @@ fun PostItem(
     var expanded by remember { mutableStateOf(false) }
     var showReportSheet by remember { mutableStateOf(false) }
 
-    // NEW: Added Haptics and Animation scaling scopes for the Home Screen!
     val haptics = LocalHapticFeedback.current
     val likeScale = remember { Animatable(1f) }
     val saveScale = remember { Animatable(1f) }
@@ -562,7 +568,6 @@ fun PostItem(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    // NEW: Added Haptics and Bounce to Like Button on Home Screen
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable(
@@ -611,7 +616,6 @@ fun PostItem(
 
                     Spacer(modifier = Modifier.weight(1f))
 
-                    // NEW: Added Haptics and Bounce to Save Button on Home Screen
                     Icon(
                         imageVector = if (post.isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = "Save",
