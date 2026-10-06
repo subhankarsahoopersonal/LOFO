@@ -1,7 +1,12 @@
 package com.subha.lofo.presentation.post_details
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,18 +17,21 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding // FIX: Imported imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Bookmark // NEW Import
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -44,8 +52,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -57,13 +63,16 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -77,6 +86,7 @@ import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
 import com.subha.lofo.presentation.feed.ReportBottomSheet
+import kotlinx.coroutines.launch
 
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
@@ -101,13 +111,16 @@ fun PostDetailsScreen(
     var expanded by remember { mutableStateOf(false) }
     var showReportSheet by remember { mutableStateOf(false) }
 
+    var showEmojiPicker by remember { mutableStateOf(false) }
+    val sendOffsetX = remember { Animatable(0f) }
+    val sendAlpha = remember { Animatable(1f) }
+    val coroutineScope = rememberCoroutineScope()
+
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val comments by viewModel.comments.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
     val isNewestFirst by viewModel.isNewestFirst.collectAsState()
-
-    // NEW: Observe the save status
     val isSavedByMe by viewModel.isSavedByMe.collectAsState()
 
     LaunchedEffect(postId) {
@@ -172,54 +185,113 @@ fun PostDetailsScreen(
             )
         },
         bottomBar = {
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .background(AppBeige)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .navigationBarsPadding(),
-                verticalAlignment = Alignment.CenterVertically
+                    .imePadding() // FIX: This automatically pushes the bar above the keyboard!
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.SentimentSatisfied,
-                    contentDescription = "Emoji",
-                    tint = TextDark,
-                    modifier = Modifier.size(28.dp)
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                OutlinedTextField(
-                    value = commentText,
-                    onValueChange = { commentText = it },
-                    placeholder = { Text("Add a comment...", color = TextGray, fontFamily = appFont) },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = RoundedCornerShape(25.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = SearchBg,
-                        unfocusedContainerColor = SearchBg,
-                        focusedBorderColor = DividerColor,
-                        unfocusedBorderColor = DividerColor
-                    )
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Box(
+                AnimatedVisibility(visible = showEmojiPicker) {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(SearchBg)
+                            .padding(vertical = 12.dp, horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        val emojis = listOf("😀", "😂", "🥰", "😎", "🤔", "🙌", "🔥", "👍", "❤", "✨", "😢", "🎉", "👀", "💯")
+                        items(emojis) { emoji ->
+                            Text(
+                                text = emoji,
+                                fontSize = 28.sp,
+                                modifier = Modifier.clickable { commentText += emoji }
+                            )
+                        }
+                    }
+                }
+
+                Row(
                     modifier = Modifier
-                        .size(40.dp)
-                        .background(color = PrimaryBlue, CircleShape)
-                        .clickable {
-                            if (commentText.isNotBlank()) {
-                                val textToSend = commentText
-                                commentText = ""
-                                viewModel.addComment(postId = postId, content = textToSend)
-                            }
-                        },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
+                        .navigationBarsPadding(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.Send,
-                        contentDescription = "Send",
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp).padding(start = 4.dp)
+                        imageVector = Icons.Outlined.SentimentSatisfied,
+                        contentDescription = "Emoji",
+                        tint = if (showEmojiPicker) PrimaryBlue else TextDark,
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) { showEmojiPicker = !showEmojiPicker }
                     )
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .background(SearchBg, RoundedCornerShape(24.dp))
+                            .border(1.dp, DividerColor, RoundedCornerShape(24.dp))
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (commentText.isEmpty()) {
+                            Text("Add a comment...", color = TextGray, fontFamily = appFont, fontSize = 16.sp)
+                        }
+                        BasicTextField(
+                            value = commentText,
+                            onValueChange = { commentText = it },
+                            textStyle = TextStyle(
+                                color = TextDark,
+                                fontFamily = appFont,
+                                fontSize = 16.sp
+                            ),
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .background(color = PrimaryBlue, CircleShape)
+                            .clickable {
+                                if (commentText.isNotBlank()) {
+                                    val textToSend = commentText
+                                    coroutineScope.launch {
+                                        launch { sendAlpha.animateTo(0f, tween(300)) }
+                                        sendOffsetX.animateTo(50f, tween(300))
+
+                                        viewModel.addComment(postId = postId, content = textToSend)
+                                        commentText = ""
+                                        showEmojiPicker = false
+
+                                        sendOffsetX.snapTo(-50f)
+
+                                        launch { sendAlpha.animateTo(1f, tween(300)) }
+                                        sendOffsetX.animateTo(0f, tween(300))
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = "Send",
+                            tint = Color.White,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .padding(start = 4.dp)
+                                .graphicsLayer {
+                                    translationX = sendOffsetX.value
+                                    alpha = sendAlpha.value
+                                }
+                        )
+                    }
                 }
             }
         }
@@ -239,10 +311,10 @@ fun PostDetailsScreen(
                     PostContentSection(
                         post = post!!,
                         currentUserId = currentUserId,
-                        isSavedByMe = isSavedByMe, // Passed down!
+                        isSavedByMe = isSavedByMe,
                         appFont = appFont,
                         onLikeClick = { viewModel.toggleLike(postId) },
-                        onSaveClick = { viewModel.toggleSave(postId) }, // Passed down!
+                        onSaveClick = { viewModel.toggleSave(postId) },
                         onImageClick = { clickedUrl -> selectedImageUrl = clickedUrl }
                     )
                 }
@@ -332,10 +404,10 @@ fun PostDetailsScreen(
 fun PostContentSection(
     post: Post,
     currentUserId: String?,
-    isSavedByMe: Boolean, // NEW Parameter
+    isSavedByMe: Boolean,
     appFont: FontFamily?,
     onLikeClick: () -> Unit,
-    onSaveClick: () -> Unit, // NEW Parameter
+    onSaveClick: () -> Unit,
     onImageClick: (String) -> Unit
 ) {
     val isLikedByMe = post.likes.any { it.userId == currentUserId }
@@ -350,6 +422,10 @@ fun PostContentSection(
     } catch (e: Exception) {
         "Just now"
     }
+
+    val likeScale = remember { Animatable(1f) }
+    val saveScale = remember { Animatable(1f) }
+    val coroutineScope = rememberCoroutineScope()
 
     Column(modifier = Modifier.padding(16.dp)) {
         Row(
@@ -449,12 +525,26 @@ fun PostContentSection(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable { onLikeClick() }
+                modifier = Modifier.clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    coroutineScope.launch {
+                        likeScale.animateTo(0.7f, tween(100))
+                        likeScale.animateTo(1.2f, tween(150))
+                        likeScale.animateTo(1f, tween(100))
+                    }
+                    onLikeClick()
+                }
             ) {
                 Icon(
                     imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                     contentDescription = "Like",
-                    tint = if (isLikedByMe) Color.Red else TextDark
+                    tint = if (isLikedByMe) Color.Red else TextDark,
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = likeScale.value
+                        scaleY = likeScale.value
+                    }
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(likesCount, color = if (isLikedByMe) Color.Red else TextDark, fontFamily = appFont)
@@ -474,14 +564,27 @@ fun PostContentSection(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            // FIX: This icon is now fully functional and swaps colors!
             Icon(
                 imageVector = if (isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                 contentDescription = "Save",
                 tint = if (isSavedByMe) PrimaryBlue else TextDark,
                 modifier = Modifier
                     .size(24.dp)
-                    .clickable { onSaveClick() }
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        coroutineScope.launch {
+                            saveScale.animateTo(0.7f, tween(100))
+                            saveScale.animateTo(1.2f, tween(150))
+                            saveScale.animateTo(1f, tween(100))
+                        }
+                        onSaveClick()
+                    }
+                    .graphicsLayer {
+                        scaleX = saveScale.value
+                        scaleY = saveScale.value
+                    }
             )
         }
 

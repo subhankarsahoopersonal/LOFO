@@ -39,7 +39,6 @@ class PostDetailsViewModel : ViewModel() {
     private val _isNewestFirst = MutableStateFlow(true)
     val isNewestFirst: StateFlow<Boolean> = _isNewestFirst.asStateFlow()
 
-    // NEW: Track if the current user has saved this specific post
     private val _isSavedByMe = MutableStateFlow(false)
     val isSavedByMe: StateFlow<Boolean> = _isSavedByMe.asStateFlow()
 
@@ -80,21 +79,28 @@ class PostDetailsViewModel : ViewModel() {
             try {
                 val authorId = _currentUserId.value ?: return@launch
                 val newComment = InsertComment(postId = postId, authorId = authorId, content = content)
+
+                // 1. Send the comment to Supabase
                 SupabaseClient.client.from("comments").insert(newComment)
 
-                fetchComments(postId)
-                fetchPostDetails(postId)
+                // 2. FIX: Fetch the updated data silently! This prevents the screen from wiping.
+                fetchPostDetails(postId, isBackgroundRefresh = true)
+
             } catch (e: Exception) {
                 e.printStackTrace()
             }
         }
     }
 
-    fun fetchPostDetails(postId: String) {
+    // FIX: Added `isBackgroundRefresh` flag. Defaults to false for initial load.
+    fun fetchPostDetails(postId: String, isBackgroundRefresh: Boolean = false) {
         viewModelScope.launch {
-            _isLoading.value = true
+            // Only show the loading spinner if this is a fresh page load
+            if (!isBackgroundRefresh) {
+                _isLoading.value = true
+            }
+
             try {
-                // FIX: Added !posts_author_id_fkey to disambiguate the relationship!
                 val fetchedPost = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*), comments(*)")) {
                         filter { eq("id", postId) }
@@ -109,7 +115,6 @@ class PostDetailsViewModel : ViewModel() {
                     emptyList()
                 }
 
-                // NEW: Fetch if the user has saved this post
                 val userId = _currentUserId.value
                 if (userId != null) {
                     try {
@@ -132,6 +137,7 @@ class PostDetailsViewModel : ViewModel() {
                 println("SUPABASE FETCH ERROR: ${e.message}")
                 e.printStackTrace()
             } finally {
+                // Turn off the loading state cleanly no matter what
                 _isLoading.value = false
             }
         }
@@ -160,18 +166,17 @@ class PostDetailsViewModel : ViewModel() {
                     SupabaseClient.client.from("likes").insert(InsertLike(postId = postId, userId = userId))
                 }
             } catch (e: Exception) {
-                fetchPostDetails(postId)
+                // If like fails, refresh silently too!
+                fetchPostDetails(postId, isBackgroundRefresh = true)
             }
         }
     }
 
-    // NEW: Toggle Save function for the Details screen!
     fun toggleSave(postId: String) {
         viewModelScope.launch {
             val userId = _currentUserId.value ?: return@launch
             val currentlySaved = _isSavedByMe.value
 
-            // Optimistic UI update instantly turns the icon blue
             _isSavedByMe.value = !currentlySaved
 
             try {
@@ -184,7 +189,6 @@ class PostDetailsViewModel : ViewModel() {
                     SupabaseClient.client.from("saves").insert(saveMap)
                 }
             } catch (e: Exception) {
-                // If it fails, revert the icon back
                 _isSavedByMe.value = currentlySaved
                 println("SUPABASE SAVE ERROR: ${e.message}")
             }
