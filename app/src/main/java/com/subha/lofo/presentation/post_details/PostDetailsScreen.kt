@@ -78,7 +78,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType // NEW: Haptics import
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback // NEW: Haptics import
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -116,6 +118,7 @@ fun PostDetailsScreen(
 ) {
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val context = androidx.compose.ui.platform.LocalContext.current
+    val haptics = LocalHapticFeedback.current // Initialize Haptics here for the Send button
     var commentText by remember { mutableStateOf("") }
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -274,6 +277,8 @@ fun PostDetailsScreen(
                             .background(color = PrimaryBlue, CircleShape)
                             .clickable {
                                 if (commentText.isNotBlank()) {
+                                    // NEW: Crisp tick when sending a comment!
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val textToSend = commentText
                                     coroutineScope.launch {
                                         launch { sendAlpha.animateTo(0f, tween(300)) }
@@ -420,7 +425,6 @@ fun PostDetailsScreen(
     }
 }
 
-// ... CommentSkeleton stays the same
 @Composable
 fun CommentSkeleton() {
     val transition = rememberInfiniteTransition(label = "skeleton")
@@ -499,6 +503,8 @@ fun PostContentSection(
         "Just now"
     }
 
+    // NEW: Initialize Haptics here for the Like and Save buttons
+    val haptics = LocalHapticFeedback.current
     val likeScale = remember { Animatable(1f) }
     val saveScale = remember { Animatable(1f) }
     val coroutineScope = rememberCoroutineScope()
@@ -506,13 +512,12 @@ fun PostContentSection(
     with(sharedTransitionScope) {
         Column(
             modifier = Modifier
-                // NEW: Matching shared bounds target! Maps back to "post_{ID}"
                 .sharedBounds(
                     sharedContentState = rememberSharedContentState(key = "post_$postId"),
                     animatedVisibilityScope = animatedVisibilityScope,
                     boundsTransform = { _, _ -> tween(300) }
                 )
-                .background(AppBeige) // Ensures opaque background during flight
+                .background(AppBeige)
                 .padding(16.dp)
         ) {
             Row(
@@ -610,12 +615,14 @@ fun PostContentSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                // NEW: Added Haptics to the Like button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         coroutineScope.launch {
                             likeScale.animateTo(0.7f, tween(100))
                             likeScale.animateTo(1.2f, tween(150))
@@ -651,6 +658,7 @@ fun PostContentSection(
 
                 Spacer(modifier = Modifier.weight(1f))
 
+                // NEW: Added Haptics to the Save button
                 Icon(
                     imageVector = if (isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     contentDescription = "Save",
@@ -661,6 +669,7 @@ fun PostContentSection(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             coroutineScope.launch {
                                 saveScale.animateTo(0.7f, tween(100))
                                 saveScale.animateTo(1.2f, tween(150))

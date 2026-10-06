@@ -4,11 +4,13 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -72,13 +74,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType // NEW: Haptics import
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalHapticFeedback // NEW: Haptics import
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -87,6 +93,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 
@@ -466,18 +473,23 @@ fun PostItem(
     var expanded by remember { mutableStateOf(false) }
     var showReportSheet by remember { mutableStateOf(false) }
 
+    // NEW: Added Haptics and Animation scaling scopes for the Home Screen!
+    val haptics = LocalHapticFeedback.current
+    val likeScale = remember { Animatable(1f) }
+    val saveScale = remember { Animatable(1f) }
+    val coroutineScope = rememberCoroutineScope()
+
     with(sharedTransitionScope) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    // NEW: The magic shared bounds modifier! Maps to "post_{ID}"
                     .sharedBounds(
                         sharedContentState = rememberSharedContentState(key = "post_${post.id}"),
                         animatedVisibilityScope = animatedVisibilityScope,
                         boundsTransform = { _, _ -> tween(300) }
                     )
-                    .background(AppBeige) // Ensures opaque background during flight
+                    .background(AppBeige)
                     .clickable { onPostClick(post.id) }
                     .padding(horizontal = 20.dp, vertical = 12.dp)
             ) {
@@ -550,15 +562,32 @@ fun PostItem(
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    // NEW: Added Haptics and Bounce to Like Button on Home Screen
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.clickable { onLikeClick(post.id) }
+                        modifier = Modifier.clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            coroutineScope.launch {
+                                likeScale.animateTo(0.7f, tween(100))
+                                likeScale.animateTo(1.2f, tween(150))
+                                likeScale.animateTo(1f, tween(100))
+                            }
+                            onLikeClick(post.id)
+                        }
                     ) {
                         Icon(
                             imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
                             contentDescription = "Like",
                             tint = if (post.isLikedByMe) Color.Red else TextDark,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier
+                                .size(22.dp)
+                                .graphicsLayer {
+                                    scaleX = likeScale.value
+                                    scaleY = likeScale.value
+                                }
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp, fontFamily = appFont)
@@ -582,13 +611,29 @@ fun PostItem(
 
                     Spacer(modifier = Modifier.weight(1f))
 
+                    // NEW: Added Haptics and Bounce to Save Button on Home Screen
                     Icon(
                         imageVector = if (post.isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                         contentDescription = "Save",
                         tint = if (post.isSavedByMe) PrimaryBlue else TextDark,
                         modifier = Modifier
                             .size(24.dp)
-                            .clickable { onSaveClick(post.id) }
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null
+                            ) {
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                coroutineScope.launch {
+                                    saveScale.animateTo(0.7f, tween(100))
+                                    saveScale.animateTo(1.2f, tween(150))
+                                    saveScale.animateTo(1f, tween(100))
+                                }
+                                onSaveClick(post.id)
+                            }
+                            .graphicsLayer {
+                                scaleX = saveScale.value
+                                scaleY = saveScale.value
+                            }
                     )
                 }
             }
@@ -609,7 +654,6 @@ fun PostItem(
     }
 }
 
-// ... ReportBottomSheet stays exactly the same
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportBottomSheet(
