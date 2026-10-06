@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class SaveCheck(val post_id: String)
 
 class PostDetailsViewModel : ViewModel() {
 
@@ -32,19 +36,19 @@ class PostDetailsViewModel : ViewModel() {
     private val _currentUserId = MutableStateFlow<String?>(null)
     val currentUserId: StateFlow<String?> = _currentUserId.asStateFlow()
 
-    // NEW: State to track comment sort order
     private val _isNewestFirst = MutableStateFlow(true)
     val isNewestFirst: StateFlow<Boolean> = _isNewestFirst.asStateFlow()
+
+    // NEW: Track if the current user has saved this specific post
+    private val _isSavedByMe = MutableStateFlow(false)
+    val isSavedByMe: StateFlow<Boolean> = _isSavedByMe.asStateFlow()
 
     init {
         _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
     }
 
-    // NEW: Function to toggle sort order locally for an instant UI update
     fun toggleCommentSort(postId: String) {
         _isNewestFirst.value = !_isNewestFirst.value
-
-        // Sort the current list instantly without hitting the network
         _comments.value = if (_isNewestFirst.value) {
             _comments.value.sortedByDescending { it.createdAt }
         } else {
@@ -55,7 +59,6 @@ class PostDetailsViewModel : ViewModel() {
     fun fetchComments(postId: String) {
         viewModelScope.launch {
             try {
-                // FIX: Respect the current sort order when fetching from the database
                 val orderDirection = if (_isNewestFirst.value) Order.DESCENDING else Order.ASCENDING
 
                 val fetchedComments = SupabaseClient.client.from("comments")
@@ -76,18 +79,11 @@ class PostDetailsViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val authorId = _currentUserId.value ?: return@launch
-
-                val newComment = InsertComment(
-                    postId = postId,
-                    authorId = authorId,
-                    content = content
-                )
-
+                val newComment = InsertComment(postId = postId, authorId = authorId, content = content)
                 SupabaseClient.client.from("comments").insert(newComment)
 
                 fetchComments(postId)
                 fetchPostDetails(postId)
-
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -98,8 +94,9 @@ class PostDetailsViewModel : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             try {
+                // FIX: Added !posts_author_id_fkey to disambiguate the relationship!
                 val fetchedPost = SupabaseClient.client.from("posts")
-                    .select(columns = Columns.raw("*, profiles(*), comments(*)")) {
+                    .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*), comments(*)")) {
                         filter { eq("id", postId) }
                     }
                     .decodeSingle<Post>()
@@ -110,6 +107,23 @@ class PostDetailsViewModel : ViewModel() {
                         .decodeList<Like>()
                 } catch (e: Exception) {
                     emptyList()
+                }
+
+                // NEW: Fetch if the user has saved this post
+                val userId = _currentUserId.value
+                if (userId != null) {
+                    try {
+                        val saves = SupabaseClient.client.from("saves")
+                            .select(columns = Columns.raw("post_id")) {
+                                filter {
+                                    eq("post_id", postId)
+                                    eq("user_id", userId)
+                                }
+                            }.decodeList<SaveCheck>()
+                        _isSavedByMe.value = saves.isNotEmpty()
+                    } catch (e: Exception) {
+                        _isSavedByMe.value = false
+                    }
                 }
 
                 _post.value = fetchedPost.copy(likes = fetchedLikes)
@@ -140,10 +154,7 @@ class PostDetailsViewModel : ViewModel() {
 
                 if (hasLiked) {
                     SupabaseClient.client.from("likes").delete {
-                        filter {
-                            eq("post_id", postId)
-                            eq("user_id", userId)
-                        }
+                        filter { eq("post_id", postId); eq("user_id", userId) }
                     }
                 } else {
                     SupabaseClient.client.from("likes").insert(InsertLike(postId = postId, userId = userId))
@@ -154,18 +165,37 @@ class PostDetailsViewModel : ViewModel() {
         }
     }
 
+    // NEW: Toggle Save function for the Details screen!
+    fun toggleSave(postId: String) {
+        viewModelScope.launch {
+            val userId = _currentUserId.value ?: return@launch
+            val currentlySaved = _isSavedByMe.value
+
+            // Optimistic UI update instantly turns the icon blue
+            _isSavedByMe.value = !currentlySaved
+
+            try {
+                if (currentlySaved) {
+                    SupabaseClient.client.from("saves").delete {
+                        filter { eq("post_id", postId); eq("user_id", userId) }
+                    }
+                } else {
+                    val saveMap = mapOf("post_id" to postId, "user_id" to userId)
+                    SupabaseClient.client.from("saves").insert(saveMap)
+                }
+            } catch (e: Exception) {
+                // If it fails, revert the icon back
+                _isSavedByMe.value = currentlySaved
+                println("SUPABASE SAVE ERROR: ${e.message}")
+            }
+        }
+    }
+
     fun reportPost(postId: String, reason: String, context: android.content.Context) {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val userId = _currentUserId.value ?: return@launch
-
-                // Using a Map so you don't need to create a whole new Data Class!
-                val reportData = mapOf(
-                    "post_id" to postId,
-                    "reporter_id" to userId,
-                    "reason" to reason
-                )
-
+                val reportData = mapOf("post_id" to postId, "reporter_id" to userId, "reason" to reason)
                 SupabaseClient.client.from("post_reports").insert(reportData)
 
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -173,7 +203,6 @@ class PostDetailsViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    // This catches your SQL trigger rate-limit error perfectly!
                     val errorMsg = e.message ?: "Failed to report post"
                     android.widget.Toast.makeText(context, errorMsg, android.widget.Toast.LENGTH_LONG).show()
                 }

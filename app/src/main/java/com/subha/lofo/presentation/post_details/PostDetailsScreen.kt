@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.filled.Bookmark // NEW Import
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -77,7 +78,6 @@ import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
 import com.subha.lofo.presentation.feed.ReportBottomSheet
 
-// --- App Colors ---
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
 val TextGray = Color(0xFF6E6E6E)
@@ -97,19 +97,18 @@ fun PostDetailsScreen(
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val context = androidx.compose.ui.platform.LocalContext.current
     var commentText by remember { mutableStateOf("") }
-
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
-
-    // UX UPDATED: Renamed state to trigger the Bottom Sheet
     var showReportSheet by remember { mutableStateOf(false) }
 
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
     val comments by viewModel.comments.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
-
     val isNewestFirst by viewModel.isNewestFirst.collectAsState()
+
+    // NEW: Observe the save status
+    val isSavedByMe by viewModel.isSavedByMe.collectAsState()
 
     LaunchedEffect(postId) {
         viewModel.fetchPostDetails(postId)
@@ -141,7 +140,6 @@ fun PostDetailsScreen(
                     }
                 },
                 actions = {
-                    // --- UX UPDATED: Modern Top Bar Dropdown Menu ---
                     Box {
                         IconButton(onClick = { expanded = true }) {
                             Icon(Icons.Filled.MoreHoriz, contentDescription = "More", tint = TextDark)
@@ -149,9 +147,7 @@ fun PostDetailsScreen(
                         androidx.compose.material3.DropdownMenu(
                             expanded = expanded,
                             onDismissRequest = { expanded = false },
-                            modifier = Modifier
-                                .background(SearchBg)
-                                .width(180.dp)
+                            modifier = Modifier.background(SearchBg).width(180.dp)
                         ) {
                             val composeFont = MaterialTheme.typography.bodyLarge.fontFamily
                             val mediumWeight = FontWeight.Medium
@@ -243,8 +239,10 @@ fun PostDetailsScreen(
                     PostContentSection(
                         post = post!!,
                         currentUserId = currentUserId,
+                        isSavedByMe = isSavedByMe, // Passed down!
                         appFont = appFont,
                         onLikeClick = { viewModel.toggleLike(postId) },
+                        onSaveClick = { viewModel.toggleSave(postId) }, // Passed down!
                         onImageClick = { clickedUrl -> selectedImageUrl = clickedUrl }
                     )
                 }
@@ -318,7 +316,6 @@ fun PostDetailsScreen(
         }
     }
 
-    // --- UX UPDATED: Triggers the new Bottom Sheet component imported from HomeScreen.kt ---
     if (showReportSheet) {
         ReportBottomSheet(
             onDismiss = { showReportSheet = false },
@@ -335,8 +332,10 @@ fun PostDetailsScreen(
 fun PostContentSection(
     post: Post,
     currentUserId: String?,
+    isSavedByMe: Boolean, // NEW Parameter
     appFont: FontFamily?,
     onLikeClick: () -> Unit,
+    onSaveClick: () -> Unit, // NEW Parameter
     onImageClick: (String) -> Unit
 ) {
     val isLikedByMe = post.likes.any { it.userId == currentUserId }
@@ -475,7 +474,15 @@ fun PostContentSection(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Icon(Icons.Outlined.BookmarkBorder, contentDescription = "Save", tint = TextDark)
+            // FIX: This icon is now fully functional and swaps colors!
+            Icon(
+                imageVector = if (isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                contentDescription = "Save",
+                tint = if (isSavedByMe) PrimaryBlue else TextDark,
+                modifier = Modifier
+                    .size(24.dp)
+                    .clickable { onSaveClick() }
+            )
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -570,7 +577,7 @@ fun CommentItem(comment: Comment, appFont: FontFamily?) {
                 fontFamily = appFont
             )
             Text(
-                text = comment.createdAt.toRelativeTime(),
+                text = try { comment.createdAt.toRelativeTime() } catch(e: Exception) { "Just now" },
                 fontSize = 12.sp,
                 color = Color.Gray,
                 fontFamily = appFont

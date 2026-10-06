@@ -17,9 +17,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
-// NEW: A tiny data class just to grab the ID of unread notifications
 @Serializable
 data class UnreadCheck(val id: String)
+
+@Serializable
+data class InsertSave(
+    @kotlinx.serialization.SerialName("post_id") val postId: String,
+    @kotlinx.serialization.SerialName("user_id") val userId: String
+)
+
+@Serializable
+data class SaveRecord(
+    @kotlinx.serialization.SerialName("post_id") val postId: String,
+    @kotlinx.serialization.SerialName("user_id") val userId: String
+)
 
 class HomeViewModel : ViewModel() {
 
@@ -38,9 +49,12 @@ class HomeViewModel : ViewModel() {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    // NEW: Live state for the blue dot
     private val _hasUnreadNotifications = MutableStateFlow(false)
     val hasUnreadNotifications: StateFlow<Boolean> = _hasUnreadNotifications.asStateFlow()
+
+    // NEW: State to hold saved post IDs
+    private val _savedPostIds = MutableStateFlow<Set<String>>(emptySet())
+    val savedPostIds: StateFlow<Set<String>> = _savedPostIds.asStateFlow()
 
     init {
         fetchCurrentUser()
@@ -59,7 +73,6 @@ class HomeViewModel : ViewModel() {
         _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
     }
 
-    // NEW: Function to check if the user has any unread notifications
     private fun checkUnreadNotifications() {
         viewModelScope.launch {
             try {
@@ -70,7 +83,6 @@ class HomeViewModel : ViewModel() {
                             eq("user_id", userId)
                             eq("is_unread", true)
                         }
-                        // Limit to 1 because we only care IF one exists, not how many
                         limit(1)
                     }
                     .decodeList<UnreadCheck>()
@@ -85,33 +97,55 @@ class HomeViewModel : ViewModel() {
     fun fetchPosts() {
         viewModelScope.launch {
             _isLoading.value = true
-
-            // NEW: Every time we refresh the feed, check for new notifications too!
             checkUnreadNotifications()
 
+            var tempPosts = emptyList<Post>()
+            var fetchFailed = false
+
+            // 1. Fetch Posts - FIXED AMBIGUOUS RELATIONSHIP HERE!
             try {
-                val fetchedPosts = SupabaseClient.client.from("posts")
-                    .select(columns = Columns.raw("*, profiles(*), comments(*)")) {
+                tempPosts = SupabaseClient.client.from("posts")
+                    .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*), comments(*)")) {
                         order("created_at", Order.DESCENDING)
                     }
                     .decodeList<Post>()
+            } catch (e: Exception) {
+                fetchFailed = true
+                println("🚨 POSTS FETCH ERROR: ${e.message}")
+            }
 
-                val fetchedLikes = try {
-                    SupabaseClient.client.from("likes").select().decodeList<Like>()
+            // 2. Fetch Likes
+            val fetchedLikes = try {
+                SupabaseClient.client.from("likes").select().decodeList<Like>()
+            } catch (e: Exception) {
+                println("🚨 LIKES FETCH ERROR: ${e.message}")
+                emptyList()
+            }
+
+            // 3. Fetch Saves
+            val currentUserId = _currentUserId.value
+            if (currentUserId != null) {
+                try {
+                    val fetchedSaves = SupabaseClient.client.from("saves")
+                        .select(columns = Columns.raw("post_id, user_id")) {
+                            filter { eq("user_id", currentUserId) }
+                        }
+                        .decodeList<SaveRecord>()
+                    _savedPostIds.value = fetchedSaves.map { it.postId }.toSet()
                 } catch (e: Exception) {
-                    emptyList()
+                    println("🚨 SAVES FETCH ERROR: ${e.message}")
+                    _savedPostIds.value = emptySet()
                 }
+            }
 
-                val result = fetchedPosts.map { post ->
+            if (!fetchFailed) {
+                val result = tempPosts.map { post ->
                     post.copy(likes = fetchedLikes.filter { it.postId == post.id })
                 }
-
                 _posts.value = result
-            } catch (e: Exception) {
-                _posts.value = emptyList()
-            } finally {
-                _isLoading.value = false
             }
+
+            _isLoading.value = false
         }
     }
 
@@ -119,7 +153,6 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch {
             try {
                 val currentUserId = _currentUserId.value ?: return@launch
-
                 val postToUpdate = _posts.value.find { it.id == postId } ?: return@launch
                 val hasLiked = postToUpdate.likes.any { it.userId == currentUserId }
 
@@ -136,21 +169,45 @@ class HomeViewModel : ViewModel() {
                 _posts.value = updatedPosts
 
                 if (hasLiked) {
-                    SupabaseClient.client.from("likes")
-                        .delete {
-                            filter {
-                                eq("post_id", postId)
-                                eq("user_id", currentUserId)
-                            }
+                    SupabaseClient.client.from("likes").delete {
+                        filter {
+                            eq("post_id", postId)
+                            eq("user_id", currentUserId)
                         }
+                    }
                 } else {
-                    val newLike = InsertLike(
-                        postId = postId,
-                        userId = currentUserId
-                    )
+                    val newLike = InsertLike(postId = postId, userId = currentUserId)
                     SupabaseClient.client.from("likes").insert(newLike)
                 }
+            } catch (e: Exception) {
+                fetchPosts()
+            }
+        }
+    }
 
+    fun toggleSave(postId: String) {
+        viewModelScope.launch {
+            try {
+                val currentUserId = _currentUserId.value ?: return@launch
+                val isCurrentlySaved = _savedPostIds.value.contains(postId)
+
+                _savedPostIds.value = if (isCurrentlySaved) {
+                    _savedPostIds.value - postId
+                } else {
+                    _savedPostIds.value + postId
+                }
+
+                if (isCurrentlySaved) {
+                    SupabaseClient.client.from("saves").delete {
+                        filter {
+                            eq("post_id", postId)
+                            eq("user_id", currentUserId)
+                        }
+                    }
+                } else {
+                    val newSave = InsertSave(postId = postId, userId = currentUserId)
+                    SupabaseClient.client.from("saves").insert(newSave)
+                }
             } catch (e: Exception) {
                 fetchPosts()
             }
@@ -161,13 +218,7 @@ class HomeViewModel : ViewModel() {
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             try {
                 val userId = _currentUserId.value ?: return@launch
-
-                val reportData = mapOf(
-                    "post_id" to postId,
-                    "reporter_id" to userId,
-                    "reason" to reason
-                )
-
+                val reportData = mapOf("post_id" to postId, "reporter_id" to userId, "reason" to reason)
                 SupabaseClient.client.from("post_reports").insert(reportData)
 
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
