@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.animateContentSize // NEW: Animation for expanding text
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -89,6 +90,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow // NEW: Import for text truncation
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -174,15 +176,13 @@ fun HomeScreen(
     val hasUnreadNotifications by viewModel.hasUnreadNotifications.collectAsState()
     val savedPostIds by viewModel.savedPostIds.collectAsState()
 
-    // NEW: Grab haptics for the entire screen so the pull-to-refresh can use it
     val haptics = LocalHapticFeedback.current
 
     val pullToRefreshState = rememberPullToRefreshState()
 
-    // NEW: Trigger the exact moment the pull-to-refresh snaps into place!
     LaunchedEffect(pullToRefreshState.isRefreshing) {
         if (pullToRefreshState.isRefreshing) {
-            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) // The mechanical snap!
+            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
             viewModel.fetchPosts()
         }
     }
@@ -562,9 +562,50 @@ fun PostItem(
                     Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
                     Spacer(modifier = Modifier.height(4.dp))
                 }
+
+                // NEW: Read More Implementation!
                 if (post.desc.isNotEmpty()) {
-                    Text(text = post.desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
+                    var isExpanded by remember { mutableStateOf(false) }
+                    var showReadMore by remember { mutableStateOf(false) }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(animationSpec = tween(300))
+                    ) {
+                        Text(
+                            text = post.desc,
+                            fontSize = 15.sp,
+                            color = TextDark,
+                            lineHeight = 22.sp,
+                            maxLines = if (isExpanded) Int.MAX_VALUE else 4,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { textLayoutResult ->
+                                if (textLayoutResult.hasVisualOverflow && !showReadMore) {
+                                    showReadMore = true
+                                }
+                            }
+                        )
+
+                        if (showReadMore && !isExpanded) {
+                            Text(
+                                text = "Read more",
+                                color = PrimaryBlue,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {
+                                        isExpanded = true
+                                    }
+                            )
+                        }
+                    }
                 }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
