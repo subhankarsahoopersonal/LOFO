@@ -104,6 +104,11 @@ class PostDetailsViewModel : ViewModel() {
         viewModelScope.launch {
             val cachedPost = PostRepository.getPostById(postId)
 
+            // FIX: Instantly grab the saved state from cache so the icon doesn't flash!
+            if (!isBackgroundRefresh && _post.value == null) {
+                _isSavedByMe.value = PostRepository.isPostSaved(postId)
+            }
+
             if (cachedPost != null && _post.value == null) {
                 _post.value = cachedPost
                 _isLoading.value = false
@@ -143,7 +148,7 @@ class PostDetailsViewModel : ViewModel() {
                 }
 
                 _post.value = fetchedPost.copy(likes = fetchedLikes)
-                fetchComments(postId, isBackgroundRefresh) // Passed the flag down
+                fetchComments(postId, isBackgroundRefresh)
             } catch (e: Exception) {
                 println("SUPABASE FETCH ERROR: ${e.message}")
                 e.printStackTrace()
@@ -188,6 +193,14 @@ class PostDetailsViewModel : ViewModel() {
 
             _isSavedByMe.value = !currentlySaved
 
+            // Keep the cache in sync instantly
+            val updatedSavedPosts = if (_isSavedByMe.value) {
+                PostRepository.getSavedPosts() + postId
+            } else {
+                PostRepository.getSavedPosts() - postId
+            }
+            PostRepository.updateSavedPosts(updatedSavedPosts)
+
             try {
                 if (currentlySaved) {
                     SupabaseClient.client.from("saves").delete {
@@ -199,6 +212,15 @@ class PostDetailsViewModel : ViewModel() {
                 }
             } catch (e: Exception) {
                 _isSavedByMe.value = currentlySaved
+
+                // Rollback cache if network fails
+                val rolledBackSavedPosts = if (currentlySaved) {
+                    PostRepository.getSavedPosts() + postId
+                } else {
+                    PostRepository.getSavedPosts() - postId
+                }
+                PostRepository.updateSavedPosts(rolledBackSavedPosts)
+
                 println("SUPABASE SAVE ERROR: ${e.message}")
             }
         }

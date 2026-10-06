@@ -129,9 +129,13 @@ class HomeViewModel : ViewModel() {
                         }
                         .decodeList<SaveRecord>()
                     _savedPostIds.value = fetchedSaves.map { it.postId }.toSet()
+
+                    // CACHE FIX: Store the saved post IDs in the repository!
+                    PostRepository.updateSavedPosts(_savedPostIds.value)
                 } catch (e: Exception) {
                     println("🚨 SAVES FETCH ERROR: ${e.message}")
                     _savedPostIds.value = emptySet()
+                    PostRepository.updateSavedPosts(emptySet())
                 }
             }
 
@@ -140,8 +144,6 @@ class HomeViewModel : ViewModel() {
                     post.copy(likes = fetchedLikes.filter { it.postId == post.id })
                 }
                 _posts.value = result
-
-                // CACHE FIX: Store the fresh posts in our new Repository!
                 PostRepository.updatePosts(result)
             }
 
@@ -195,12 +197,15 @@ class HomeViewModel : ViewModel() {
             val currentUserId = _currentUserId.value ?: return@launch
             val isCurrentlySaved = _savedPostIds.value.contains(postId)
 
-            // 1. Optimistic Update (Immediate UI response)
+            // 1. Optimistic Update
             _savedPostIds.value = if (isCurrentlySaved) {
                 _savedPostIds.value - postId
             } else {
                 _savedPostIds.value + postId
             }
+
+            // CACHE FIX: Sync the optimistic update to the repository immediately
+            PostRepository.updateSavedPosts(_savedPostIds.value)
 
             // 2. Network Call
             try {
@@ -216,15 +221,17 @@ class HomeViewModel : ViewModel() {
                     SupabaseClient.client.from("saves").insert(newSave)
                 }
             } catch (e: Exception) {
-                // 3. Revert local state and print exact error!
                 println("🚨 SUPABASE SAVE ERROR: ${e.message}")
                 e.printStackTrace()
 
                 _savedPostIds.value = if (isCurrentlySaved) {
-                    _savedPostIds.value + postId // Re-add it since delete failed
+                    _savedPostIds.value + postId
                 } else {
-                    _savedPostIds.value - postId // Remove it since insert failed
+                    _savedPostIds.value - postId
                 }
+
+                // Rollback cache
+                PostRepository.updateSavedPosts(_savedPostIds.value)
             }
         }
     }

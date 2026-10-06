@@ -10,13 +10,27 @@ object PostRepository {
     private val _cachedPosts = MutableStateFlow<List<Post>>(emptyList())
     val cachedPosts: StateFlow<List<Post>> = _cachedPosts.asStateFlow()
 
-    // HomeViewModel will call this to save downloaded posts
+    // NEW: Cache for saved post IDs to prevent the "unsaved flash"
+    private var _savedPostIds: Set<String> = emptySet()
+
     fun updatePosts(posts: List<Post>) {
         _cachedPosts.value = posts
     }
 
-    // PostDetailsViewModel will call this to grab a post instantly!
     fun getPostById(postId: String): Post? {
         return _cachedPosts.value.find { it.id == postId }
+    }
+
+    // NEW: Update and read saved post IDs instantly across screens
+    fun updateSavedPosts(savedIds: Set<String>) {
+        _savedPostIds = savedIds
+    }
+
+    fun getSavedPosts(): Set<String> {
+        return _savedPostIds
+    }
+
+    fun isPostSaved(postId: String): Boolean {
+        return _savedPostIds.contains(postId)
     }
 }
