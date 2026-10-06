@@ -4,7 +4,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize // NEW: Animation for expanding text
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -90,7 +90,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow // NEW: Import for text truncation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -558,12 +558,20 @@ fun PostItem(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+
+                // FIX: Truncate title to 1 line with ellipsis!
                 if (post.title.isNotEmpty()) {
-                    Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                    Text(
+                        text = post.title,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        color = TextDark,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Spacer(modifier = Modifier.height(4.dp))
                 }
 
-                // NEW: Read More Implementation!
                 if (post.desc.isNotEmpty()) {
                     var isExpanded by remember { mutableStateOf(false) }
                     var showReadMore by remember { mutableStateOf(false) }
