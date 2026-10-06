@@ -3,6 +3,7 @@ package com.subha.lofo.presentation.post_details
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
+import com.subha.lofo.data.repository.PostRepository // NEW: Imported the repository
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.InsertComment
 import com.subha.lofo.domain.model.InsertLike
@@ -80,10 +81,9 @@ class PostDetailsViewModel : ViewModel() {
                 val authorId = _currentUserId.value ?: return@launch
                 val newComment = InsertComment(postId = postId, authorId = authorId, content = content)
 
-                // 1. Send the comment to Supabase
                 SupabaseClient.client.from("comments").insert(newComment)
 
-                // 2. FIX: Fetch the updated data silently! This prevents the screen from wiping.
+                // Silently fetch the updated data without wiping the screen
                 fetchPostDetails(postId, isBackgroundRefresh = true)
 
             } catch (e: Exception) {
@@ -92,15 +92,23 @@ class PostDetailsViewModel : ViewModel() {
         }
     }
 
-    // FIX: Added `isBackgroundRefresh` flag. Defaults to false for initial load.
     fun fetchPostDetails(postId: String, isBackgroundRefresh: Boolean = false) {
         viewModelScope.launch {
-            // Only show the loading spinner if this is a fresh page load
-            if (!isBackgroundRefresh) {
+
+            // CACHE FIX: Try to get the post instantly from memory first!
+            val cachedPost = PostRepository.getPostById(postId)
+
+            if (cachedPost != null && _post.value == null) {
+                // If it's in the cache, show it instantly and turn off the loading spinner!
+                _post.value = cachedPost
+                _isLoading.value = false
+            } else if (!isBackgroundRefresh && _post.value == null) {
+                // Only show loading spinner if we have NO cache and it's a fresh load
                 _isLoading.value = true
             }
 
             try {
+                // Still fetch from Supabase in the background to ensure we have the absolute latest likes/comments
                 val fetchedPost = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*), comments(*)")) {
                         filter { eq("id", postId) }
@@ -131,13 +139,13 @@ class PostDetailsViewModel : ViewModel() {
                     }
                 }
 
+                // Update the screen with the fresh network data
                 _post.value = fetchedPost.copy(likes = fetchedLikes)
                 fetchComments(postId)
             } catch (e: Exception) {
                 println("SUPABASE FETCH ERROR: ${e.message}")
                 e.printStackTrace()
             } finally {
-                // Turn off the loading state cleanly no matter what
                 _isLoading.value = false
             }
         }
@@ -166,7 +174,6 @@ class PostDetailsViewModel : ViewModel() {
                     SupabaseClient.client.from("likes").insert(InsertLike(postId = postId, userId = userId))
                 }
             } catch (e: Exception) {
-                // If like fails, refresh silently too!
                 fetchPostDetails(postId, isBackgroundRefresh = true)
             }
         }

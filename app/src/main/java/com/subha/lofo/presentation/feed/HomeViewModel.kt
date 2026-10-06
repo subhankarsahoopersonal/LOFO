@@ -3,6 +3,7 @@ package com.subha.lofo.presentation.feed
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
+import com.subha.lofo.data.repository.PostRepository // NEW: Imported the repository
 import com.subha.lofo.domain.model.InsertLike
 import com.subha.lofo.domain.model.Like
 import com.subha.lofo.domain.model.Post
@@ -139,6 +140,9 @@ class HomeViewModel : ViewModel() {
                     post.copy(likes = fetchedLikes.filter { it.postId == post.id })
                 }
                 _posts.value = result
+
+                // CACHE FIX: Store the fresh posts in our new Repository!
+                PostRepository.updatePosts(result)
             }
 
             _isLoading.value = false
@@ -163,6 +167,9 @@ class HomeViewModel : ViewModel() {
                 } else post
             }
             _posts.value = updatedPosts
+
+            // CACHE FIX: Keep the repository perfectly in sync if they like a post
+            PostRepository.updatePosts(updatedPosts)
 
             try {
                 if (hasLiked) {
@@ -211,7 +218,6 @@ class HomeViewModel : ViewModel() {
             } catch (e: Exception) {
                 // 3. Revert local state and print exact error!
                 println("🚨 SUPABASE SAVE ERROR: ${e.message}")
-                println("🚨 FULL ERROR: $e")
                 e.printStackTrace()
 
                 _savedPostIds.value = if (isCurrentlySaved) {
