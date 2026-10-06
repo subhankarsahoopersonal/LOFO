@@ -15,6 +15,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,7 +47,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -89,6 +89,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -108,6 +109,7 @@ import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 val AppBeige = Color(0xFFF6EFE6)
@@ -150,17 +152,14 @@ fun PostDetailsScreen(
     val isNewestFirst by viewModel.isNewestFirst.collectAsState()
     val isSavedByMe by viewModel.isSavedByMe.collectAsState()
 
-    // NEW: Scroll Tracking Variables for the Bottom Bar
     val bottomBarHeightPx = remember { mutableStateOf(0f) }
     val bottomBarOffsetHeightPx = remember { mutableStateOf(0f) }
 
-    // NEW: Connection that calculates how much the screen has scrolled
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 val delta = available.y
                 val newOffset = bottomBarOffsetHeightPx.value + delta
-                // Clamp the offset so it doesn't scroll off infinitely
                 bottomBarOffsetHeightPx.value = newOffset.coerceIn(-bottomBarHeightPx.value, 0f)
                 return Offset.Zero
             }
@@ -172,7 +171,6 @@ fun PostDetailsScreen(
     }
 
     Scaffold(
-        // NEW: Attach the scroll listener to the entire screen
         modifier = Modifier.nestedScroll(nestedScrollConnection),
         containerColor = AppBeige,
         topBar = {
@@ -233,7 +231,6 @@ fun PostDetailsScreen(
         bottomBar = {
             Column(
                 modifier = Modifier
-                    // NEW: Measure the height, and physically translate the bar downwards!
                     .onSizeChanged { bottomBarHeightPx.value = it.height.toFloat() }
                     .offset { IntOffset(x = 0, y = -bottomBarOffsetHeightPx.value.roundToInt()) }
                     .background(AppBeige)
@@ -354,7 +351,6 @@ fun PostDetailsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    // NEW: Ensure we only add the top padding since the bottom padding is handled dynamically by our offset
                     .padding(top = paddingValues.calculateTopPadding(), bottom = 24.dp),
             ) {
                 item {
@@ -402,7 +398,6 @@ fun PostDetailsScreen(
                     }
                 }
 
-                // Add an empty space at the bottom equal to the bottom bar height so the last comment isn't covered
                 item {
                     Spacer(modifier = Modifier.height(80.dp))
                 }
@@ -417,35 +412,49 @@ fun PostDetailsScreen(
     if (selectedImageUrl != null) {
         Dialog(
             onDismissRequest = { selectedImageUrl = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
+            val offsetY = remember { Animatable(0f) }
+            val dragThreshold = 400f
+            val alpha = (1f - (abs(offsetY.value) / dragThreshold)).coerceIn(0f, 1f)
+
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.9f))
-                    .clickable { selectedImageUrl = null },
-                contentAlignment = Alignment.Center
+                    .background(Color.Black.copy(alpha = alpha * 0.9f))
+                    .pointerInput(Unit) {
+                        detectVerticalDragGestures(
+                            onDragEnd = {
+                                coroutineScope.launch {
+                                    if (abs(offsetY.value) > dragThreshold / 2) {
+                                        selectedImageUrl = null
+                                    } else {
+                                        offsetY.animateTo(0f, tween(300))
+                                    }
+                                }
+                            },
+                            onVerticalDrag = { change, dragAmount ->
+                                change.consume()
+                                coroutineScope.launch {
+                                    offsetY.snapTo(offsetY.value + dragAmount)
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center // FIX: This centers the image!
             ) {
                 AsyncImage(
                     model = selectedImageUrl,
                     contentDescription = "Full Image Preview",
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // FIX: Removed padding and X button for a clean, edge-to-edge experience
+                        .offset { IntOffset(0, offsetY.value.roundToInt()) },
                     contentScale = ContentScale.Fit
                 )
-
-                IconButton(
-                    onClick = { selectedImageUrl = null },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 48.dp, end = 16.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Close,
-                        contentDescription = "Close Preview",
-                        tint = Color.White,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
             }
         }
     }
