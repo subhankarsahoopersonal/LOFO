@@ -3,7 +3,7 @@ package com.subha.lofo.presentation.post_details
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
-import com.subha.lofo.data.repository.PostRepository // NEW: Imported the repository
+import com.subha.lofo.data.repository.PostRepository
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.InsertComment
 import com.subha.lofo.domain.model.InsertLike
@@ -31,6 +31,10 @@ class PostDetailsViewModel : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    // NEW: Dedicated state just for the comments!
+    private val _isCommentsLoading = MutableStateFlow(true)
+    val isCommentsLoading: StateFlow<Boolean> = _isCommentsLoading.asStateFlow()
+
     private val _comments = MutableStateFlow<List<Comment>>(emptyList())
     val comments: StateFlow<List<Comment>> = _comments.asStateFlow()
 
@@ -56,8 +60,12 @@ class PostDetailsViewModel : ViewModel() {
         }
     }
 
-    fun fetchComments(postId: String) {
+    // FIX: Pass the background refresh flag down so we don't show skeletons when sending a new comment
+    fun fetchComments(postId: String, isBackgroundRefresh: Boolean = false) {
         viewModelScope.launch {
+            if (!isBackgroundRefresh && _comments.value.isEmpty()) {
+                _isCommentsLoading.value = true
+            }
             try {
                 val orderDirection = if (_isNewestFirst.value) Order.DESCENDING else Order.ASCENDING
 
@@ -71,6 +79,8 @@ class PostDetailsViewModel : ViewModel() {
                 _comments.value = fetchedComments
             } catch (e: Exception) {
                 println("SUPABASE FETCH COMMENTS ERROR: ${e.message}")
+            } finally {
+                _isCommentsLoading.value = false // Turn off skeleton loader
             }
         }
     }
@@ -83,9 +93,7 @@ class PostDetailsViewModel : ViewModel() {
 
                 SupabaseClient.client.from("comments").insert(newComment)
 
-                // Silently fetch the updated data without wiping the screen
                 fetchPostDetails(postId, isBackgroundRefresh = true)
-
             } catch (e: Exception) {
                 e.printStackTrace()
             }
@@ -94,21 +102,16 @@ class PostDetailsViewModel : ViewModel() {
 
     fun fetchPostDetails(postId: String, isBackgroundRefresh: Boolean = false) {
         viewModelScope.launch {
-
-            // CACHE FIX: Try to get the post instantly from memory first!
             val cachedPost = PostRepository.getPostById(postId)
 
             if (cachedPost != null && _post.value == null) {
-                // If it's in the cache, show it instantly and turn off the loading spinner!
                 _post.value = cachedPost
                 _isLoading.value = false
             } else if (!isBackgroundRefresh && _post.value == null) {
-                // Only show loading spinner if we have NO cache and it's a fresh load
                 _isLoading.value = true
             }
 
             try {
-                // Still fetch from Supabase in the background to ensure we have the absolute latest likes/comments
                 val fetchedPost = SupabaseClient.client.from("posts")
                     .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*), comments(*)")) {
                         filter { eq("id", postId) }
@@ -139,9 +142,8 @@ class PostDetailsViewModel : ViewModel() {
                     }
                 }
 
-                // Update the screen with the fresh network data
                 _post.value = fetchedPost.copy(likes = fetchedLikes)
-                fetchComments(postId)
+                fetchComments(postId, isBackgroundRefresh) // Passed the flag down
             } catch (e: Exception) {
                 println("SUPABASE FETCH ERROR: ${e.message}")
                 e.printStackTrace()

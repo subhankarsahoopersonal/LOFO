@@ -2,6 +2,11 @@ package com.subha.lofo.presentation.post_details
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,7 +22,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding // FIX: Imported imePadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -118,6 +123,10 @@ fun PostDetailsScreen(
 
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+
+    // NEW: Collect the comments loading state
+    val isCommentsLoading by viewModel.isCommentsLoading.collectAsState()
+
     val comments by viewModel.comments.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
     val isNewestFirst by viewModel.isNewestFirst.collectAsState()
@@ -188,7 +197,7 @@ fun PostDetailsScreen(
             Column(
                 modifier = Modifier
                     .background(AppBeige)
-                    .imePadding() // FIX: This automatically pushes the bar above the keyboard!
+                    .imePadding()
             ) {
                 AnimatedVisibility(visible = showEmojiPicker) {
                     LazyRow(
@@ -320,14 +329,19 @@ fun PostDetailsScreen(
                 }
                 item {
                     CommentsHeader(
-                        commentsCount = comments.size,
+                        commentsCount = if (isCommentsLoading) post!!.comments.size else comments.size,
                         isNewestFirst = isNewestFirst,
                         onToggleSort = { viewModel.toggleCommentSort(postId) },
                         appFont = appFont
                     )
                 }
 
-                if (comments.isEmpty()) {
+                // FIX: Check if comments are loading FIRST.
+                if (isCommentsLoading) {
+                    items(3) { // Show 3 fake skeleton comments while loading
+                        CommentSkeleton()
+                    }
+                } else if (comments.isEmpty()) {
                     item {
                         Text(
                             text = "No comments yet. Be the first!",
@@ -397,6 +411,58 @@ fun PostDetailsScreen(
             },
             appFont = appFont
         )
+    }
+}
+
+// NEW: Beautiful animated skeleton loader for comments
+@Composable
+fun CommentSkeleton() {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.2f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(800, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "alpha"
+    )
+    val skeletonColor = Color.Gray.copy(alpha = alpha)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(skeletonColor)
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(14.dp)
+                    .background(skeletonColor, RoundedCornerShape(4.dp))
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.8f)
+                    .height(12.dp)
+                    .background(skeletonColor, RoundedCornerShape(4.dp))
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.5f)
+                    .height(12.dp)
+                    .background(skeletonColor, RoundedCornerShape(4.dp))
+            )
+        }
     }
 }
 
