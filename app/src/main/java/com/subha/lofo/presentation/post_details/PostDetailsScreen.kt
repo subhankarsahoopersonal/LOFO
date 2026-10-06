@@ -1,6 +1,9 @@
 package com.subha.lofo.presentation.post_details
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -102,9 +105,11 @@ val DividerColor = Color(0xFFE5DCD0)
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun PostDetailsScreen(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     postId: String,
     viewModel: PostDetailsViewModel,
     onBackClick: () -> Unit
@@ -124,7 +129,6 @@ fun PostDetailsScreen(
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
 
-    // NEW: Collect the comments loading state
     val isCommentsLoading by viewModel.isCommentsLoading.collectAsState()
 
     val comments by viewModel.comments.collectAsState()
@@ -318,6 +322,9 @@ fun PostDetailsScreen(
             ) {
                 item {
                     PostContentSection(
+                        sharedTransitionScope = sharedTransitionScope,
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        postId = postId,
                         post = post!!,
                         currentUserId = currentUserId,
                         isSavedByMe = isSavedByMe,
@@ -336,9 +343,8 @@ fun PostDetailsScreen(
                     )
                 }
 
-                // FIX: Check if comments are loading FIRST.
                 if (isCommentsLoading) {
-                    items(3) { // Show 3 fake skeleton comments while loading
+                    items(3) {
                         CommentSkeleton()
                     }
                 } else if (comments.isEmpty()) {
@@ -414,7 +420,7 @@ fun PostDetailsScreen(
     }
 }
 
-// NEW: Beautiful animated skeleton loader for comments
+// ... CommentSkeleton stays the same
 @Composable
 fun CommentSkeleton() {
     val transition = rememberInfiniteTransition(label = "skeleton")
@@ -466,8 +472,12 @@ fun CommentSkeleton() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun PostContentSection(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
+    postId: String,
     post: Post,
     currentUserId: String?,
     isSavedByMe: Boolean,
@@ -493,172 +503,185 @@ fun PostContentSection(
     val saveScale = remember { Animatable(1f) }
     val coroutineScope = rememberCoroutineScope()
 
-    Column(modifier = Modifier.padding(16.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+    with(sharedTransitionScope) {
+        Column(
+            modifier = Modifier
+                // NEW: Matching shared bounds target! Maps back to "post_{ID}"
+                .sharedBounds(
+                    sharedContentState = rememberSharedContentState(key = "post_$postId"),
+                    animatedVisibilityScope = animatedVisibilityScope,
+                    boundsTransform = { _, _ -> tween(300) }
+                )
+                .background(AppBeige) // Ensures opaque background during flight
+                .padding(16.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(48.dp),
-                shape = CircleShape,
-                color = Color.LightGray
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                if (post.author?.avatarUrl != null) {
-                    AsyncImage(
-                        model = post.author.avatarUrl,
-                        contentDescription = "Profile Picture",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
+                Surface(
+                    modifier = Modifier.size(48.dp),
+                    shape = CircleShape,
+                    color = Color.LightGray
+                ) {
+                    if (post.author?.avatarUrl != null) {
+                        AsyncImage(
+                            model = post.author.avatarUrl,
+                            contentDescription = "Profile Picture",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop
+                        )
+                    } else {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = Icons.Outlined.PersonOutline,
+                                contentDescription = "Default Avatar",
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = authorName,
+                        fontWeight = FontWeight.Bold,
+                        color = TextDark,
+                        fontFamily = appFont,
+                        fontSize = 16.sp
                     )
-                } else {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Outlined.PersonOutline,
-                            contentDescription = "Default Avatar",
-                            tint = Color.White,
-                            modifier = Modifier.size(24.dp)
+                    Text("$regNumber • $postTime", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
+                }
+
+                Box(
+                    modifier = Modifier
+                        .background(TagPurpleBg, RoundedCornerShape(16.dp))
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Text(post.category, color = TagPurpleText, fontFamily = appFont, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = post.title,
+                fontWeight = FontWeight.Bold,
+                fontSize = 22.sp,
+                color = TextDark,
+                fontFamily = appFont,
+                lineHeight = 28.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = post.description,
+                fontSize = 16.sp,
+                color = TextDark,
+                fontFamily = appFont
+            )
+
+            if (post.imageUrls.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    post.imageUrls.forEach { imageUrl ->
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription = "Post Image",
+                            modifier = Modifier
+                                .weight(1f)
+                                .aspectRatio(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onImageClick(imageUrl) },
+                            contentScale = ContentScale.Crop
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.width(12.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = authorName,
-                    fontWeight = FontWeight.Bold,
-                    color = TextDark,
-                    fontFamily = appFont,
-                    fontSize = 16.sp
-                )
-                Text("$regNumber • $postTime", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
-            }
-
-            Box(
-                modifier = Modifier
-                    .background(TagPurpleBg, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
-            ) {
-                Text(post.category, color = TagPurpleText, fontFamily = appFont, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Text(
-            text = post.title,
-            fontWeight = FontWeight.Bold,
-            fontSize = 22.sp,
-            color = TextDark,
-            fontFamily = appFont,
-            lineHeight = 28.sp
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = post.description,
-            fontSize = 16.sp,
-            color = TextDark,
-            fontFamily = appFont
-        )
-
-        if (post.imageUrls.isNotEmpty()) {
             Spacer(modifier = Modifier.height(16.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                post.imageUrls.forEach { imageUrl ->
-                    AsyncImage(
-                        model = imageUrl,
-                        contentDescription = "Post Image",
-                        modifier = Modifier
-                            .weight(1f)
-                            .aspectRatio(1f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onImageClick(imageUrl) },
-                        contentScale = ContentScale.Crop
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) {
-                    coroutineScope.launch {
-                        likeScale.animateTo(0.7f, tween(100))
-                        likeScale.animateTo(1.2f, tween(150))
-                        likeScale.animateTo(1f, tween(100))
-                    }
-                    onLikeClick()
-                }
-            ) {
-                Icon(
-                    imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                    contentDescription = "Like",
-                    tint = if (isLikedByMe) Color.Red else TextDark,
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = likeScale.value
-                        scaleY = likeScale.value
-                    }
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(likesCount, color = if (isLikedByMe) Color.Red else TextDark, fontFamily = appFont)
-            }
-
-            Spacer(modifier = Modifier.width(24.dp))
-
-            Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(commentsCount, color = TextDark, fontFamily = appFont)
-
-            Spacer(modifier = Modifier.width(24.dp))
-
-            Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark)
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Share", color = TextDark, fontFamily = appFont)
-
-            Spacer(modifier = Modifier.weight(1f))
-
-            Icon(
-                imageVector = if (isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                contentDescription = "Save",
-                tint = if (isSavedByMe) PrimaryBlue else TextDark,
-                modifier = Modifier
-                    .size(24.dp)
-                    .clickable(
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
                     ) {
                         coroutineScope.launch {
-                            saveScale.animateTo(0.7f, tween(100))
-                            saveScale.animateTo(1.2f, tween(150))
-                            saveScale.animateTo(1f, tween(100))
+                            likeScale.animateTo(0.7f, tween(100))
+                            likeScale.animateTo(1.2f, tween(150))
+                            likeScale.animateTo(1f, tween(100))
                         }
-                        onSaveClick()
+                        onLikeClick()
                     }
-                    .graphicsLayer {
-                        scaleX = saveScale.value
-                        scaleY = saveScale.value
-                    }
-            )
-        }
+                ) {
+                    Icon(
+                        imageVector = if (isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (isLikedByMe) Color.Red else TextDark,
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = likeScale.value
+                            scaleY = likeScale.value
+                        }
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(likesCount, color = if (isLikedByMe) Color.Red else TextDark, fontFamily = appFont)
+                }
 
-        Spacer(modifier = Modifier.height(24.dp))
-        HorizontalDivider(color = DividerColor, thickness = 1.dp)
+                Spacer(modifier = Modifier.width(24.dp))
+
+                Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(commentsCount, color = TextDark, fontFamily = appFont)
+
+                Spacer(modifier = Modifier.width(24.dp))
+
+                Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Share", color = TextDark, fontFamily = appFont)
+
+                Spacer(modifier = Modifier.weight(1f))
+
+                Icon(
+                    imageVector = if (isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                    contentDescription = "Save",
+                    tint = if (isSavedByMe) PrimaryBlue else TextDark,
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            coroutineScope.launch {
+                                saveScale.animateTo(0.7f, tween(100))
+                                saveScale.animateTo(1.2f, tween(150))
+                                saveScale.animateTo(1f, tween(100))
+                            }
+                            onSaveClick()
+                        }
+                        .graphicsLayer {
+                            scaleX = saveScale.value
+                            scaleY = saveScale.value
+                        }
+                )
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            HorizontalDivider(color = DividerColor, thickness = 1.dp)
+        }
     }
 }
 
+// ... CommentsHeader & CommentItem stay exactly the same
 @Composable
 fun CommentsHeader(
     commentsCount: Int,

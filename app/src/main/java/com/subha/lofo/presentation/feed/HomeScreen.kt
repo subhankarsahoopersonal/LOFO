@@ -1,5 +1,8 @@
 package com.subha.lofo.presentation.feed
 
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -26,7 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Bookmark // NEW: Imported the filled bookmark!
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -114,7 +117,7 @@ data class PostUiModel(
     val likesCount: String,
     val commentsCount: String,
     val isLikedByMe: Boolean,
-    val isSavedByMe: Boolean, // NEW: Added saved state
+    val isSavedByMe: Boolean,
     val avatarUrl: String?,
     val authorId: String?
 )
@@ -144,9 +147,11 @@ fun getTimeAgo(createdAt: String?): String {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: HomeViewModel = viewModel(),
     onNavigateToCreatePost: () -> Unit,
     onPostClick: (String) -> Unit,
@@ -160,8 +165,6 @@ fun HomeScreen(
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
     val hasUnreadNotifications by viewModel.hasUnreadNotifications.collectAsState()
-
-    // NEW: Observe saved post IDs
     val savedPostIds by viewModel.savedPostIds.collectAsState()
 
     val pullToRefreshState = rememberPullToRefreshState()
@@ -174,7 +177,6 @@ fun HomeScreen(
         if (!isLoading) { pullToRefreshState.endRefresh() }
     }
 
-    // NEW: Added savedPostIds to the remember block to force recomposition when a save happens
     val uiPosts = remember(posts, selectedCategory, currentUserId, searchQuery, savedPostIds) {
         val query = searchQuery.trim().lowercase()
         val filteredList = posts.filter { post ->
@@ -218,7 +220,7 @@ fun HomeScreen(
                 likesCount = post.likes.size.toString(),
                 commentsCount = post.comments.size.toString(),
                 isLikedByMe = post.likes.any { it.userId == currentUserId },
-                isSavedByMe = savedPostIds.contains(post.id), // NEW: Calculate if saved
+                isSavedByMe = savedPostIds.contains(post.id),
                 avatarUrl = post.author?.avatarUrl,
                 authorId = post.authorId
             )
@@ -227,7 +229,7 @@ fun HomeScreen(
 
     val handlePostClick: (String) -> Unit = remember { { postId -> onPostClick(postId) } }
     val handleLikeClick: (String) -> Unit = remember { { postId -> viewModel.toggleLike(postId) } }
-    val handleSaveClick: (String) -> Unit = remember { { postId -> viewModel.toggleSave(postId) } } // NEW: Save handler
+    val handleSaveClick: (String) -> Unit = remember { { postId -> viewModel.toggleSave(postId) } }
     val handleCategorySelect: (String) -> Unit = remember { { cat -> viewModel.setCategory(cat) } }
     val handleSearchQuery: (String) -> Unit = remember { { text -> viewModel.updateSearchQuery(text) } }
 
@@ -292,11 +294,13 @@ fun HomeScreen(
                         contentType = { "PostItem" }
                     ) { post ->
                         PostItem(
+                            sharedTransitionScope = sharedTransitionScope,
+                            animatedVisibilityScope = animatedVisibilityScope,
                             post = post,
                             currentUserId = currentUserId,
                             onPostClick = handlePostClick,
                             onLikeClick = handleLikeClick,
-                            onSaveClick = handleSaveClick, // NEW: Pass it down
+                            onSaveClick = handleSaveClick,
                             onReportClick = { id, reason ->
                                 viewModel.reportPost(id, reason, context)
                             }
@@ -446,155 +450,166 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun PostItem(
+    sharedTransitionScope: SharedTransitionScope,
+    animatedVisibilityScope: AnimatedVisibilityScope,
     appFont: FontFamily? = MaterialTheme.typography.bodyLarge.fontFamily,
     post: PostUiModel,
     currentUserId: String?,
     onPostClick: (String) -> Unit,
     onLikeClick: (String) -> Unit,
-    onSaveClick: (String) -> Unit, // NEW Parameter
+    onSaveClick: (String) -> Unit,
     onReportClick: (String, String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
     var showReportSheet by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable { onPostClick(post.id) }
-                .padding(horizontal = 20.dp, vertical = 12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = Color.LightGray) {
-                    if (post.avatarUrl != null) {
-                        coil.compose.AsyncImage(model = post.avatarUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
-                    } else {
-                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                            Icon(Icons.Outlined.PersonOutline, contentDescription = null, tint = Color.White)
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = post.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
-                    Text(text = post.branchTime, fontSize = 13.sp, color = TextGray)
-                }
-                Box(modifier = Modifier.background(post.tagBg, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text(text = post.category, color = post.tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-
-                Box {
-                    Icon(
-                        Icons.Outlined.MoreHoriz,
-                        contentDescription = "More",
-                        tint = TextDark,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { expanded = true }
-                            .padding(4.dp)
+    with(sharedTransitionScope) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // NEW: The magic shared bounds modifier! Maps to "post_{ID}"
+                    .sharedBounds(
+                        sharedContentState = rememberSharedContentState(key = "post_${post.id}"),
+                        animatedVisibilityScope = animatedVisibilityScope,
+                        boundsTransform = { _, _ -> tween(300) }
                     )
-
-                    androidx.compose.material3.DropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { expanded = false },
-                        modifier = Modifier
-                            .background(SearchBg)
-                            .width(180.dp),
-                    ) {
-                        val composeFont = MaterialTheme.typography.bodyLarge.fontFamily
-                        val mediumWeight = FontWeight.Medium
-
-                        if (post.authorId != currentUserId) {
-                            DropdownMenuItem(
-                                text = { Text("Report Post", color = Color.Red, fontFamily = composeFont, fontWeight = mediumWeight) },
-                                leadingIcon = { Icon(Icons.Outlined.Warning, contentDescription = null, tint = Color.Red) },
-                                onClick = { expanded = false; showReportSheet = true }
-                            )
+                    .background(AppBeige) // Ensures opaque background during flight
+                    .clickable { onPostClick(post.id) }
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = Color.LightGray) {
+                        if (post.avatarUrl != null) {
+                            coil.compose.AsyncImage(model = post.avatarUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
                         } else {
-                            DropdownMenuItem(
-                                text = { Text("Delete Post", color = TextDark, fontFamily = composeFont, fontWeight = mediumWeight) },
-                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = TextDark) },
-                                onClick = { expanded = false }
-                            )
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(Icons.Outlined.PersonOutline, contentDescription = null, tint = Color.White)
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(text = post.name, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                        Text(text = post.branchTime, fontSize = 13.sp, color = TextGray)
+                    }
+                    Box(modifier = Modifier.background(post.tagBg, RoundedCornerShape(12.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                        Text(text = post.category, color = post.tagText, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Box {
+                        Icon(
+                            Icons.Outlined.MoreHoriz,
+                            contentDescription = "More",
+                            tint = TextDark,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { expanded = true }
+                                .padding(4.dp)
+                        )
+
+                        androidx.compose.material3.DropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { expanded = false },
+                            modifier = Modifier
+                                .background(SearchBg)
+                                .width(180.dp),
+                        ) {
+                            val composeFont = MaterialTheme.typography.bodyLarge.fontFamily
+                            val mediumWeight = FontWeight.Medium
+
+                            if (post.authorId != currentUserId) {
+                                DropdownMenuItem(
+                                    text = { Text("Report Post", color = Color.Red, fontFamily = composeFont, fontWeight = mediumWeight) },
+                                    leadingIcon = { Icon(Icons.Outlined.Warning, contentDescription = null, tint = Color.Red) },
+                                    onClick = { expanded = false; showReportSheet = true }
+                                )
+                            } else {
+                                DropdownMenuItem(
+                                    text = { Text("Delete Post", color = TextDark, fontFamily = composeFont, fontWeight = mediumWeight) },
+                                    leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = TextDark) },
+                                    onClick = { expanded = false }
+                                )
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            if (post.title.isNotEmpty()) {
-                Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
-                Spacer(modifier = Modifier.height(4.dp))
-            }
-            if (post.desc.isNotEmpty()) {
-                Text(text = post.desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
-            }
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(12.dp))
+                if (post.title.isNotEmpty()) {
+                    Text(text = post.title, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = TextDark)
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                if (post.desc.isNotEmpty()) {
+                    Text(text = post.desc, fontSize = 15.sp, color = TextDark, lineHeight = 22.sp)
+                }
+                Spacer(modifier = Modifier.height(16.dp))
 
-            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { onLikeClick(post.id) }
-                ) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { onLikeClick(post.id) }
+                    ) {
+                        Icon(
+                            imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                            contentDescription = "Like",
+                            tint = if (post.isLikedByMe) Color.Red else TextDark,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp, fontFamily = appFont)
+                    }
+
+                    Spacer(modifier = Modifier.width(24.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp, fontFamily = appFont)
+                    }
+
+                    Spacer(modifier = Modifier.width(24.dp))
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Share", color = TextDark, fontSize = 15.sp, fontFamily = appFont)
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
                     Icon(
-                        imageVector = if (post.isLikedByMe) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
-                        contentDescription = "Like",
-                        tint = if (post.isLikedByMe) Color.Red else TextDark,
-                        modifier = Modifier.size(22.dp)
+                        imageVector = if (post.isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
+                        contentDescription = "Save",
+                        tint = if (post.isSavedByMe) PrimaryBlue else TextDark,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .clickable { onSaveClick(post.id) }
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = post.likesCount, color = if (post.isLikedByMe) Color.Red else TextDark, fontSize = 15.sp, fontFamily = appFont)
                 }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
 
-                Spacer(modifier = Modifier.width(24.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.ChatBubbleOutline, contentDescription = "Comment", tint = TextDark, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(text = post.commentsCount, color = TextDark, fontSize = 15.sp, fontFamily = appFont)
-                }
-
-                Spacer(modifier = Modifier.width(24.dp))
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.Share, contentDescription = "Share", tint = TextDark, modifier = Modifier.size(22.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Share", color = TextDark, fontSize = 15.sp, fontFamily = appFont)
-                }
-
-                Spacer(modifier = Modifier.weight(1f))
-
-                // NEW: The Save Icon is now functional!
-                Icon(
-                    imageVector = if (post.isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
-                    contentDescription = "Save",
-                    tint = if (post.isSavedByMe) PrimaryBlue else TextDark,
-                    modifier = Modifier
-                        .size(24.dp)
-                        .clickable { onSaveClick(post.id) }
+            if (showReportSheet) {
+                ReportBottomSheet(
+                    onDismiss = { showReportSheet = false },
+                    onSubmit = { reason ->
+                        showReportSheet = false
+                        onReportClick(post.id, reason)
+                    },
+                    appFont = appFont
                 )
             }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
-        HorizontalDivider(thickness = 1.dp, color = DividerColor, modifier = Modifier.padding(horizontal = 20.dp))
-
-        if (showReportSheet) {
-            ReportBottomSheet(
-                onDismiss = { showReportSheet = false },
-                onSubmit = { reason ->
-                    showReportSheet = false
-                    onReportClick(post.id, reason)
-                },
-                appFont = appFont
-            )
         }
     }
 }
 
+// ... ReportBottomSheet stays exactly the same
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReportBottomSheet(

@@ -5,6 +5,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -44,199 +46,146 @@ import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
-    @OptIn(ExperimentalFoundationApi::class) // ADDED THIS
+    @OptIn(ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
             LOFOTheme {
-
-                // THIS APPLIES THE FIX GLOBALLY TO EVERY SCREEN IN THE APP!
                 CompositionLocalProvider(
                     LocalOverscrollConfiguration provides null
                 ) {
                     val navController = rememberNavController()
-
-                    // Move ViewModel here so BOTH Email and OTP screens can use it
                     val authViewModel: AuthViewModel = viewModel()
 
-                    NavHost(
-                        navController = navController,
-                        startDestination = "splash", // Start at splash screen
-                        enterTransition = {
-                            slideIntoContainer(
-                                towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
-                                animationSpec = tween(300)
-                            )
-                        },
-                        popExitTransition = {
-                            slideOutOfContainer(
-                                towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Right,
-                                animationSpec = tween(300)
-                            )
-                        }
-                    ) {
-                        composable("splash") {
-                            SplashScreen(
-                                onTimeout = {
-                                    // Ask the ViewModel to await Supabase initialization
-                                    authViewModel.checkAuthStatus { isLoggedIn ->
-                                        val startScreen = if (isLoggedIn) "home" else "email"
+                    // NEW: Wrap the NavHost in SharedTransitionLayout!
+                    SharedTransitionLayout {
+                        val sharedTransitionScope = this // Capture the scope
 
-                                        navController.navigate(startScreen) {
-                                            popUpTo("splash") { inclusive = true }
-                                        }
-                                    }
-                                }
-                            )
-                        }
-
-                        composable("email") {
-                            val authViewModel: AuthViewModel = viewModel()
-                            val context = LocalContext.current // Needed for the Toast message
-
-                            EmailScreen(
-                                onBackClick = {
-                                    navController.popBackStack()
-                                },
-                                onContinueClick = { enteredEmail ->
-                                    // Call sendOtp with explicit named parameters
-                                    authViewModel.sendOtp(
-                                        email = enteredEmail,
-                                        onSuccess = {
-                                            navController.navigate("otp/$enteredEmail")
-                                        },
-                                        onError = { errorMessage ->
-                                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
-                                        }
-                                    )
-                                }
-                            )
-                        }
-
-                        composable("otp/{email}") { backStackEntry ->
-                            val userEmail = backStackEntry.arguments?.getString("email") ?: "you@college.edu"
-                            val context = LocalContext.current // Added so we can show error Toasts
-
-                            OtpScreen(
-                                email = userEmail,
-                                onBackClick = { navController.popBackStack() },
-                                onVerifyClick = { code ->
-                                    // Pass BOTH email and code, and handle success/errors
-                                    authViewModel.verifyOtp(
-                                        email = userEmail,
-                                        otp = code,
-                                        onSuccess = { hasProfile ->
-                                            if (hasProfile) {
-                                                // Returning user -> Go straight to Feed
-                                                navController.navigate("home") {
-                                                    popUpTo(0) { inclusive = true } // Wipe backstack so they can't go back to login
-                                                }
-                                            } else {
-                                                // New user -> Go to Profile Setup
-                                                navController.navigate("profile_setup") {
-                                                    popUpTo(0) { inclusive = true }
-                                                }
+                        NavHost(
+                            navController = navController,
+                            startDestination = "splash",
+                            enterTransition = {
+                                slideIntoContainer(
+                                    towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Left,
+                                    animationSpec = tween(300)
+                                )
+                            },
+                            popExitTransition = {
+                                slideOutOfContainer(
+                                    towards = androidx.compose.animation.AnimatedContentTransitionScope.SlideDirection.Right,
+                                    animationSpec = tween(300)
+                                )
+                            }
+                        ) {
+                            composable("splash") {
+                                SplashScreen(
+                                    onTimeout = {
+                                        authViewModel.checkAuthStatus { isLoggedIn ->
+                                            val startScreen = if (isLoggedIn) "home" else "email"
+                                            navController.navigate(startScreen) {
+                                                popUpTo("splash") { inclusive = true }
                                             }
-                                        },
-                                        onError = { errorMessage ->
-                                            Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
-                                        }
-                                    )
-                                }
-                            )
-                        }
-
-                        composable(route = "profile_setup") {
-                            // 1. Grab the ViewModel instance for this screen
-                            val authViewModel: AuthViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
-
-                            ProfileSetupScreen(
-                                viewModel = authViewModel, // 2. Pass it as the first parameter
-                                onBackClick = {
-                                    navController.popBackStack()
-                                },
-                                onContinueClick = {
-                                    navController.navigate(route = "home") {
-                                        popUpTo(route = "profile_setup") {
-                                            inclusive = true
                                         }
                                     }
-                                }
-                            )
-                        }
+                                )
+                            }
 
-                        composable(route = "home") {
-                            HomeScreen(
-                                onNavigateToCreatePost = {
-                                    navController.navigate(route = "create_post")
-                                },
-                                onPostClick = { postId ->
-                                    navController.navigate(route = "post_details/$postId")
-                                },
-                                onNavigateToProfile = {
-                                    navController.navigate(route = "profile")
-                                },
-                                onNavigateToNotifications = { // NEW
-                                    navController.navigate(route = "notifications")
-                                }
-                            )
-                        }
-                        composable(route = "create_post") {
-                            val viewModel: CreatePostViewModel = viewModel()
-                            CreatePostScreen(
-                                viewModel = viewModel,
-                                onNavigateBack = {
-                                    navController.navigate("home") {
-                                        popUpTo("create_post") { inclusive = true }
+                            composable("email") {
+                                val context = LocalContext.current
+                                EmailScreen(
+                                    onBackClick = { navController.popBackStack() },
+                                    onContinueClick = { enteredEmail ->
+                                        authViewModel.sendOtp(
+                                            email = enteredEmail,
+                                            onSuccess = { navController.navigate("otp/$enteredEmail") },
+                                            onError = { errorMessage -> Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show() }
+                                        )
                                     }
-                                }
-                            )
-                        }
+                                )
+                            }
 
-                        composable(route = "post_details/{postId}") { backStackEntry ->
-                            // Extract the ID from the navigation route
-                            val postId = backStackEntry.arguments?.getString("postId") ?: ""
-                            // 1. Initialize the ViewModel
-                            val postDetailsViewModel: PostDetailsViewModel = viewModel()
-
-                            PostDetailsScreen(
-                                postId = postId,
-                                viewModel = postDetailsViewModel,
-                                onBackClick = {
-                                    // This makes the back arrow work
-                                    navController.popBackStack()
-                                }
-                            )
-                        }
-
-                        composable("profile") {
-                            val authViewModel: AuthViewModel = viewModel()
-
-                            ProfileScreen(
-                                viewModel = authViewModel,
-                                onLogoutClick = {
-                                    authViewModel.logout {
-                                        navController.navigate("email") {
-                                            popUpTo(0) { inclusive = true }
-                                        }
+                            composable("otp/{email}") { backStackEntry ->
+                                val userEmail = backStackEntry.arguments?.getString("email") ?: "you@college.edu"
+                                val context = LocalContext.current
+                                OtpScreen(
+                                    email = userEmail,
+                                    onBackClick = { navController.popBackStack() },
+                                    onVerifyClick = { code ->
+                                        authViewModel.verifyOtp(
+                                            email = userEmail,
+                                            otp = code,
+                                            onSuccess = { hasProfile ->
+                                                if (hasProfile) {
+                                                    navController.navigate("home") { popUpTo(0) { inclusive = true } }
+                                                } else {
+                                                    navController.navigate("profile_setup") { popUpTo(0) { inclusive = true } }
+                                                }
+                                            },
+                                            onError = { errorMessage -> Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show() }
+                                        )
                                     }
-                                },
-                                // NEW: Passes the route command when a saved post is tapped!
-                                onNavigateToPostDetails = { postId ->
-                                    navController.navigate("post_details/$postId")
-                                }
-                            )
-                        }
-                        composable(route = "notifications") {
-                            com.subha.lofo.presentation.notifications.NotificationsScreen(
-                                onBackClick = {
-                                    navController.popBackStack()
-                                },
-                                onPostClick = { postId -> // NEW: Handles the tap!
-                                    navController.navigate(route = "post_details/$postId")
-                                }
-                            )
+                                )
+                            }
+
+                            composable(route = "profile_setup") {
+                                val authVm: AuthViewModel = viewModel()
+                                ProfileSetupScreen(
+                                    viewModel = authVm,
+                                    onBackClick = { navController.popBackStack() },
+                                    onContinueClick = { navController.navigate("home") { popUpTo("profile_setup") { inclusive = true } } }
+                                )
+                            }
+
+                            composable(route = "home") {
+                                val animatedVisibilityScope = this // Capture visibility scope for animations
+                                HomeScreen(
+                                    sharedTransitionScope = sharedTransitionScope, // Pass scope down
+                                    animatedVisibilityScope = animatedVisibilityScope, // Pass scope down
+                                    onNavigateToCreatePost = { navController.navigate("create_post") },
+                                    onPostClick = { postId -> navController.navigate("post_details/$postId") },
+                                    onNavigateToProfile = { navController.navigate("profile") },
+                                    onNavigateToNotifications = { navController.navigate("notifications") }
+                                )
+                            }
+
+                            composable(route = "create_post") {
+                                val viewModel: CreatePostViewModel = viewModel()
+                                CreatePostScreen(
+                                    viewModel = viewModel,
+                                    onNavigateBack = { navController.navigate("home") { popUpTo("create_post") { inclusive = true } } }
+                                )
+                            }
+
+                            composable(route = "post_details/{postId}") { backStackEntry ->
+                                val postId = backStackEntry.arguments?.getString("postId") ?: ""
+                                val postDetailsViewModel: PostDetailsViewModel = viewModel()
+                                val animatedVisibilityScope = this // Capture visibility scope
+
+                                PostDetailsScreen(
+                                    sharedTransitionScope = sharedTransitionScope, // Pass scope down
+                                    animatedVisibilityScope = animatedVisibilityScope, // Pass scope down
+                                    postId = postId,
+                                    viewModel = postDetailsViewModel,
+                                    onBackClick = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable("profile") {
+                                val authVm: AuthViewModel = viewModel()
+                                ProfileScreen(
+                                    viewModel = authVm,
+                                    onLogoutClick = { authVm.logout { navController.navigate("email") { popUpTo(0) { inclusive = true } } } },
+                                    onNavigateToPostDetails = { postId -> navController.navigate("post_details/$postId") }
+                                )
+                            }
+
+                            composable(route = "notifications") {
+                                com.subha.lofo.presentation.notifications.NotificationsScreen(
+                                    onBackClick = { navController.popBackStack() },
+                                    onPostClick = { postId -> navController.navigate("post_details/$postId") }
+                                )
+                            }
                         }
                     }
                 }
