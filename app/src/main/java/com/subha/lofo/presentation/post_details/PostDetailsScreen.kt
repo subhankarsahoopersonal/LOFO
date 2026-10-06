@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionScope
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -18,7 +19,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.BookmarkBorder
@@ -53,6 +55,8 @@ import androidx.compose.material.icons.outlined.PersonOutline
 import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,11 +64,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,17 +82,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType // NEW: Haptics import
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalHapticFeedback // NEW: Haptics import
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -95,8 +107,8 @@ import coil.compose.AsyncImage
 import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
-import com.subha.lofo.presentation.feed.ReportBottomSheet
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
@@ -118,7 +130,7 @@ fun PostDetailsScreen(
 ) {
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val context = androidx.compose.ui.platform.LocalContext.current
-    val haptics = LocalHapticFeedback.current // Initialize Haptics here for the Send button
+    val haptics = LocalHapticFeedback.current
     var commentText by remember { mutableStateOf("") }
     var selectedImageUrl by remember { mutableStateOf<String?>(null) }
     var expanded by remember { mutableStateOf(false) }
@@ -133,17 +145,35 @@ fun PostDetailsScreen(
     val isLoading by viewModel.isLoading.collectAsState()
 
     val isCommentsLoading by viewModel.isCommentsLoading.collectAsState()
-
     val comments by viewModel.comments.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
     val isNewestFirst by viewModel.isNewestFirst.collectAsState()
     val isSavedByMe by viewModel.isSavedByMe.collectAsState()
+
+    // NEW: Scroll Tracking Variables for the Bottom Bar
+    val bottomBarHeightPx = remember { mutableStateOf(0f) }
+    val bottomBarOffsetHeightPx = remember { mutableStateOf(0f) }
+
+    // NEW: Connection that calculates how much the screen has scrolled
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val delta = available.y
+                val newOffset = bottomBarOffsetHeightPx.value + delta
+                // Clamp the offset so it doesn't scroll off infinitely
+                bottomBarOffsetHeightPx.value = newOffset.coerceIn(-bottomBarHeightPx.value, 0f)
+                return Offset.Zero
+            }
+        }
+    }
 
     LaunchedEffect(postId) {
         viewModel.fetchPostDetails(postId)
     }
 
     Scaffold(
+        // NEW: Attach the scroll listener to the entire screen
+        modifier = Modifier.nestedScroll(nestedScrollConnection),
         containerColor = AppBeige,
         topBar = {
             TopAppBar(
@@ -203,6 +233,9 @@ fun PostDetailsScreen(
         bottomBar = {
             Column(
                 modifier = Modifier
+                    // NEW: Measure the height, and physically translate the bar downwards!
+                    .onSizeChanged { bottomBarHeightPx.value = it.height.toFloat() }
+                    .offset { IntOffset(x = 0, y = -bottomBarOffsetHeightPx.value.roundToInt()) }
                     .background(AppBeige)
                     .imePadding()
             ) {
@@ -277,7 +310,6 @@ fun PostDetailsScreen(
                             .background(color = PrimaryBlue, CircleShape)
                             .clickable {
                                 if (commentText.isNotBlank()) {
-                                    // NEW: Crisp tick when sending a comment!
                                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val textToSend = commentText
                                     coroutineScope.launch {
@@ -322,8 +354,8 @@ fun PostDetailsScreen(
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(paddingValues),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                    // NEW: Ensure we only add the top padding since the bottom padding is handled dynamically by our offset
+                    .padding(top = paddingValues.calculateTopPadding(), bottom = 24.dp),
             ) {
                 item {
                     PostContentSection(
@@ -368,6 +400,11 @@ fun PostDetailsScreen(
                             appFont = appFont
                         )
                     }
+                }
+
+                // Add an empty space at the bottom equal to the bottom bar height so the last comment isn't covered
+                item {
+                    Spacer(modifier = Modifier.height(80.dp))
                 }
             }
         } else {
@@ -503,7 +540,6 @@ fun PostContentSection(
         "Just now"
     }
 
-    // NEW: Initialize Haptics here for the Like and Save buttons
     val haptics = LocalHapticFeedback.current
     val likeScale = remember { Animatable(1f) }
     val saveScale = remember { Animatable(1f) }
@@ -615,7 +651,6 @@ fun PostContentSection(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // NEW: Added Haptics to the Like button
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.clickable(
@@ -658,7 +693,6 @@ fun PostContentSection(
 
                 Spacer(modifier = Modifier.weight(1f))
 
-                // NEW: Added Haptics to the Save button
                 Icon(
                     imageVector = if (isSavedByMe) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                     contentDescription = "Save",
@@ -690,7 +724,6 @@ fun PostContentSection(
     }
 }
 
-// ... CommentsHeader & CommentItem stay exactly the same
 @Composable
 fun CommentsHeader(
     commentsCount: Int,
@@ -791,6 +824,106 @@ fun CommentItem(comment: Comment, appFont: FontFamily?) {
                 fontFamily = appFont,
                 lineHeight = 20.sp
             )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReportBottomSheet(
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Unit,
+    appFont: FontFamily?
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedReason by remember { mutableStateOf<String?>(null) }
+    val reasons = listOf("Spam", "Harassment", "Inappropriate Content", "Misinformation")
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = AppBeige,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 16.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Text(
+                text = "Report Post",
+                fontWeight = FontWeight.Bold,
+                fontFamily = appFont,
+                fontSize = 22.sp,
+                color = TextDark
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Your report is anonymous. Why are you reporting this?",
+                color = TextGray,
+                fontFamily = appFont,
+                fontSize = 15.sp
+            )
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            reasons.forEach { reason ->
+                val isSelected = selectedReason == reason
+                val bgColor by animateColorAsState(targetValue = if (isSelected) Color(0xFFFEE8E7) else Color.Transparent)
+                val textColor by animateColorAsState(targetValue = if (isSelected) Color(0xFFD32F2F) else TextDark)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(bgColor)
+                        .clickable { selectedReason = reason }
+                        .padding(horizontal = 16.dp, vertical = 16.dp)
+                ) {
+                    Text(
+                        text = reason,
+                        color = textColor,
+                        fontFamily = appFont,
+                        fontSize = 16.sp,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    if (isSelected) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = "Selected",
+                            tint = Color(0xFFD32F2F),
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Button(
+                onClick = { selectedReason?.let { onSubmit(it) } },
+                modifier = Modifier.fillMaxWidth().height(56.dp),
+                shape = RoundedCornerShape(16.dp),
+                enabled = selectedReason != null,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFE53935),
+                    disabledContainerColor = DividerColor,
+                    disabledContentColor = TextGray
+                )
+            ) {
+                Text(
+                    text = "Submit Report",
+                    color = if (selectedReason != null) Color.White else TextGray,
+                    fontFamily = appFont,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp
+                )
+            }
         }
     }
 }
