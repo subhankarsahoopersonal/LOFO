@@ -1,6 +1,9 @@
 package com.subha.lofo.presentation.profile
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -59,6 +62,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -253,13 +257,55 @@ fun ProfileAvatar(avatarUrl: String?, onCameraClick: () -> Unit) {
 @Composable
 fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = CardSurface, shadowElevation = 2.dp) {
-        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            StatItem(count = stats.posts.toString(), label = "Posts", appFont = appFont)
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // FIX: Pass the raw Int instead of toString() so we can animate it
+            StatItem(targetCount = stats.posts, label = "Posts", appFont = appFont)
             HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
-            StatItem(count = stats.likes.toString(), label = "Likes", appFont = appFont)
+            StatItem(targetCount = stats.likes, label = "Likes", appFont = appFont)
             HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
-            StatItem(count = stats.comments.toString(), label = "Comments", appFont = appFont)
+            StatItem(targetCount = stats.comments, label = "Comments", appFont = appFont)
         }
+    }
+}
+
+@Composable
+fun StatItem(targetCount: Int, label: String, appFont: FontFamily?) {
+    // 1. Keep track of whether the animation has started
+    var animationPlayed by remember { mutableStateOf(false) }
+
+    // 2. Trigger the animation the moment this component appears on screen
+    LaunchedEffect(key1 = targetCount) {
+        animationPlayed = true
+    }
+
+    // 3. The magic counter! Starts at 0, counts up to targetCount over 1.2 seconds
+    val animatedCount by animateIntAsState(
+        targetValue = if (animationPlayed) targetCount else 0,
+        animationSpec = tween(
+            durationMillis = 1200,
+            easing = FastOutSlowInEasing // Smoothly slows down as it reaches the final number
+        ),
+        label = "statAnimation"
+    )
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(
+            text = animatedCount.toString(),
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            color = TextDark,
+            fontFamily = appFont
+        )
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            color = TextGray,
+            fontFamily = appFont
+        )
     }
 }
 
