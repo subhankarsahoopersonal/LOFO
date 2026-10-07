@@ -45,7 +45,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalTextStyle
@@ -89,7 +88,6 @@ import com.subha.lofo.presentation.auth.UserStats
 import java.time.Duration
 import java.time.Instant
 
-// --- Unified Brand Colors ---
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
 val TextGray = Color(0xFF6E6E6E)
@@ -117,9 +115,6 @@ fun ProfileScreen(
     var showMyPostsSheet by remember { mutableStateOf(false) }
     var showEditProfileSheet by remember { mutableStateOf(false) }
     var showSavedSheet by remember { mutableStateOf(false) }
-
-    // FIX: Removed the LaunchedEffect that forced a fetch on every screen load!
-    // The data is now pre-fetched and instantly available from the ViewModel.
 
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val appName = stringResource(id = R.string.app_name)
@@ -186,7 +181,6 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // NEW: Added a clean fallback while pre-fetching completes
             Text(
                 text = profile?.fullName ?: "Loading Profile...",
                 fontSize = 24.sp,
@@ -246,9 +240,19 @@ fun ProfileAvatar(avatarUrl: String?, onCameraClick: () -> Unit) {
         Surface(modifier = Modifier.size(110.dp), shape = CircleShape, color = Color.LightGray) {
             if (avatarUrl != null) {
                 coil.compose.AsyncImage(model = avatarUrl, contentDescription = "Profile Picture", modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+            } else {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                    Icon(Icons.Outlined.PersonOutline, contentDescription = null, tint = Color.White, modifier = Modifier.size(48.dp))
+                }
             }
         }
-        Surface(modifier = Modifier.size(36.dp).offset(x = (-4).dp, y = (-4).dp).clickable { onCameraClick() }, shape = CircleShape, color = PrimaryBlue, border = BorderStroke(3.dp, AppBeige)) {
+        // FIX: Scaled down camera badge, thinner border, better offset
+        Surface(
+            modifier = Modifier.size(32.dp).offset(x = (-4).dp, y = (-4).dp).clickable { onCameraClick() },
+            shape = CircleShape,
+            color = PrimaryBlue,
+            border = BorderStroke(2.dp, AppBeige)
+        ) {
             Icon(imageVector = Icons.Outlined.CameraAlt, contentDescription = "Change Avatar", tint = Color.White, modifier = Modifier.padding(6.dp))
         }
     }
@@ -262,11 +266,15 @@ fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // FIX: Pass the raw Int instead of toString() so we can animate it
             StatItem(targetCount = stats.posts, label = "Posts", appFont = appFont)
-            HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
+
+            // FIX: Real vertical dividers instead of broken dot artifacts
+            Box(modifier = Modifier.height(32.dp).width(1.dp).background(DividerColor))
+
             StatItem(targetCount = stats.likes, label = "Likes", appFont = appFont)
-            HorizontalDivider(modifier = Modifier.height(32.dp).width(1.dp), color = DividerColor)
+
+            Box(modifier = Modifier.height(32.dp).width(1.dp).background(DividerColor))
+
             StatItem(targetCount = stats.comments, label = "Comments", appFont = appFont)
         }
     }
@@ -274,20 +282,17 @@ fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
 
 @Composable
 fun StatItem(targetCount: Int, label: String, appFont: FontFamily?) {
-    // 1. Keep track of whether the animation has started
     var animationPlayed by remember { mutableStateOf(false) }
 
-    // 2. Trigger the animation the moment this component appears on screen
     LaunchedEffect(key1 = targetCount) {
         animationPlayed = true
     }
 
-    // 3. The magic counter! Starts at 0, counts up to targetCount over 1.2 seconds
     val animatedCount by animateIntAsState(
         targetValue = if (animationPlayed) targetCount else 0,
         animationSpec = tween(
             durationMillis = 1200,
-            easing = FastOutSlowInEasing // Smoothly slows down as it reaches the final number
+            easing = FastOutSlowInEasing
         ),
         label = "statAnimation"
     )
@@ -306,14 +311,6 @@ fun StatItem(targetCount: Int, label: String, appFont: FontFamily?) {
             color = TextGray,
             fontFamily = appFont
         )
-    }
-}
-
-@Composable
-fun StatItem(count: String, label: String, appFont: FontFamily?) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = count, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = TextDark, fontFamily = appFont)
-        Text(text = label, fontSize = 12.sp, color = TextGray, fontFamily = appFont)
     }
 }
 
@@ -337,12 +334,14 @@ fun ProfileMenuOption(icon: ImageVector, title: String, appFont: FontFamily?, is
             Spacer(modifier = Modifier.width(16.dp))
             Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = contentColor, fontFamily = appFont)
             Spacer(modifier = Modifier.weight(1f))
-            Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Navigate", tint = TextGray.copy(alpha = 0.5f))
+
+            // FIX: Hide the trailing arrow for destructive actions (like Log Out)
+            if (!isDestructive) {
+                Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Navigate", tint = TextGray.copy(alpha = 0.5f))
+            }
         }
     }
 }
-
-// --- ALL BOTTOM SHEETS ---
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -356,10 +355,8 @@ fun SavedFoundBottomSheet(
     val savedPosts by viewModel.savedPosts.collectAsState()
     var selectedCategory by remember { mutableStateOf("All") }
 
-    // --- FIX: Updated categories to match your request perfectly ---
     val categories = listOf("All", "Academic", "Lost & Found", "General")
 
-    // Filter logic
     val filteredPosts = if (selectedCategory == "All") {
         savedPosts
     } else {
@@ -388,7 +385,6 @@ fun SavedFoundBottomSheet(
             )
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Filter Chips
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 24.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -529,7 +525,6 @@ fun MyPostsBottomSheet(
     }
 }
 
-// Updated Card to handle regular clicks AND optional delete buttons
 @Composable
 fun MyPostCompactCard(
     post: Post,
