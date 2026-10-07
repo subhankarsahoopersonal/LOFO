@@ -59,7 +59,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -106,18 +105,17 @@ val TagBlueText = Color(0xFF4980F0)
 fun ProfileScreen(
     viewModel: AuthViewModel,
     onLogoutClick: () -> Unit,
-    onNavigateToPostDetails: (String) -> Unit // NEW: So the saved sheet can route you!
+    onNavigateToPostDetails: (String) -> Unit
 ) {
     val profile by viewModel.userProfile.collectAsState()
     val stats by viewModel.userStats.collectAsState()
 
     var showMyPostsSheet by remember { mutableStateOf(false) }
     var showEditProfileSheet by remember { mutableStateOf(false) }
-    var showSavedSheet by remember { mutableStateOf(false) } // NEW: Saved Sheet State
+    var showSavedSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        viewModel.fetchUserProfile()
-    }
+    // FIX: Removed the LaunchedEffect that forced a fetch on every screen load!
+    // The data is now pre-fetched and instantly available from the ViewModel.
 
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
     val appName = stringResource(id = R.string.app_name)
@@ -184,15 +182,16 @@ fun ProfileScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
+            // NEW: Added a clean fallback while pre-fetching completes
             Text(
-                text = profile?.fullName ?: "Loading...",
+                text = profile?.fullName ?: "Loading Profile...",
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
-                color = TextDark,
+                color = if (profile?.fullName == null) TextGray else TextDark,
                 fontFamily = appFont
             )
             Text(
-                text = "${profile?.department ?: "No Department"} • ${profile?.semester ?: "No Semester"}",
+                text = if (profile != null) "${profile?.department ?: "No Department"} • ${profile?.semester ?: "No Semester"}" else "",
                 fontSize = 14.sp,
                 color = TextGray,
                 fontFamily = appFont
@@ -209,7 +208,7 @@ fun ProfileScreen(
                 onLogoutClick = onLogoutClick,
                 onMyPostsClick = { showMyPostsSheet = true },
                 onEditProfileClick = { showEditProfileSheet = true },
-                onSavedClick = { showSavedSheet = true } // Open Saved Sheet
+                onSavedClick = { showSavedSheet = true }
             )
 
             Spacer(modifier = Modifier.height(40.dp))
@@ -223,15 +222,14 @@ fun ProfileScreen(
             EditProfileBottomSheet(viewModel = viewModel, appFont = appFont, onDismiss = { showEditProfileSheet = false })
         }
 
-        // --- NEW: Saved Sheet ---
         if (showSavedSheet) {
             SavedFoundBottomSheet(
                 viewModel = viewModel,
                 appFont = appFont,
                 onDismiss = { showSavedSheet = false },
                 onPostClick = { postId ->
-                    showSavedSheet = false // Close sheet
-                    onNavigateToPostDetails(postId) // Navigate to details
+                    showSavedSheet = false
+                    onNavigateToPostDetails(postId)
                 }
             )
         }

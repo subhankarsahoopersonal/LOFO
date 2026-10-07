@@ -46,6 +46,22 @@ class AuthViewModel : ViewModel() {
     private val _savedPosts = MutableStateFlow<List<Post>>(emptyList())
     val savedPosts: StateFlow<List<Post>> = _savedPosts.asStateFlow()
 
+    // NEW: The Pre-fetch initialization block!
+    init {
+        // As soon as this ViewModel is created (app launch), silently check if there's
+        // an active session and grab the profile data immediately.
+        viewModelScope.launch {
+            try {
+                supabase.auth.awaitInitialization()
+                if (supabase.auth.currentUserOrNull() != null) {
+                    fetchUserProfile()
+                }
+            } catch (e: Exception) {
+                println("Auth Initialization failed: ${e.message}")
+            }
+        }
+    }
+
     fun sendOtp(email: String, onSuccess: () -> Unit, onError: (String) -> Unit) {
         viewModelScope.launch {
             try {
@@ -79,6 +95,11 @@ class AuthViewModel : ViewModel() {
                     profile != null && profile.registrationNumber != null
                 } catch (e: Exception) {
                     false
+                }
+
+                // NEW: If they just logged in successfully, fetch their profile data instantly!
+                if (hasProfile) {
+                    fetchUserProfile()
                 }
 
                 withContext(Dispatchers.Main) {
@@ -167,7 +188,6 @@ class AuthViewModel : ViewModel() {
 
                     try {
                         val fetchedPosts = SupabaseClient.client.from("posts")
-                            // FIX: Disambiguated Relationship!
                             .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*)")) {
                                 filter { eq("author_id", user.id) }
                             }
@@ -190,7 +210,6 @@ class AuthViewModel : ViewModel() {
                         )
 
                         val fetchedSaves = SupabaseClient.client.from("saves")
-                            // FIX: Disambiguated Relationship inside the nested fetch!
                             .select(columns = Columns.raw("post_id, posts(*, profiles!posts_author_id_fkey(*))")) {
                                 filter { eq("user_id", user.id) }
                             }
