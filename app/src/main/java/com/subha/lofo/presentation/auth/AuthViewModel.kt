@@ -3,8 +3,6 @@ package com.subha.lofo.presentation.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
-import com.subha.lofo.domain.model.Comment
-import com.subha.lofo.domain.model.Like
 import com.subha.lofo.domain.model.Post
 import com.subha.lofo.domain.model.Profile
 import io.github.jan.supabase.auth.OtpType
@@ -22,6 +20,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class UserStats(val posts: Int = 0, val likes: Int = 0, val comments: Int = 0)
+
+// NEW: Ultra-lightweight model just for counting!
+@kotlinx.serialization.Serializable
+data class CountModel(val id: String)
 
 @kotlinx.serialization.Serializable
 data class SavedPostRecord(
@@ -46,7 +48,7 @@ class AuthViewModel : ViewModel() {
     private val _savedPosts = MutableStateFlow<List<Post>>(emptyList())
     val savedPosts: StateFlow<List<Post>> = _savedPosts.asStateFlow()
 
-    // NEW: The Pre-fetch initialization block!
+    // The Pre-fetch initialization block
     init {
         // As soon as this ViewModel is created (app launch), silently check if there's
         // an active session and grab the profile data immediately.
@@ -97,7 +99,7 @@ class AuthViewModel : ViewModel() {
                     false
                 }
 
-                // NEW: If they just logged in successfully, fetch their profile data instantly!
+                // If they just logged in successfully, fetch their profile data instantly!
                 if (hasProfile) {
                     fetchUserProfile()
                 }
@@ -187,28 +189,32 @@ class AuthViewModel : ViewModel() {
                     _userProfile.value = profile
 
                     try {
+                        // 1. Fetch user's own posts (we need the full data for the "My Posts" sheet)
                         val fetchedPosts = SupabaseClient.client.from("posts")
                             .select(columns = Columns.raw("*, profiles!posts_author_id_fkey(*)")) {
                                 filter { eq("author_id", user.id) }
                             }
                             .decodeList<Post>()
 
-                        val fetchedLikes = SupabaseClient.client.from("likes")
-                            .select { filter { eq("user_id", user.id) } }
-                            .decodeList<Like>()
-
-                        val fetchedComments = SupabaseClient.client.from("comments")
-                            .select(columns = Columns.raw("*, profiles(*)")) { filter { eq("author_id", user.id) } }
-                            .decodeList<Comment>()
-
                         _myPosts.value = fetchedPosts
 
+                        // 2. OPTIMIZATION: Fetch ONLY the IDs for likes and comments to save massive bandwidth
+                        val fetchedLikes = SupabaseClient.client.from("likes")
+                            .select(columns = Columns.raw("id")) { filter { eq("user_id", user.id) } }
+                            .decodeList<CountModel>()
+
+                        val fetchedComments = SupabaseClient.client.from("comments")
+                            .select(columns = Columns.raw("id")) { filter { eq("author_id", user.id) } }
+                            .decodeList<CountModel>()
+
+                        // Update the instantly available stats
                         _userStats.value = UserStats(
                             posts = fetchedPosts.size,
                             likes = fetchedLikes.size,
                             comments = fetchedComments.size
                         )
 
+                        // 3. Fetch Saved Posts (Need full data for the saved sheet)
                         val fetchedSaves = SupabaseClient.client.from("saves")
                             .select(columns = Columns.raw("post_id, posts(*, profiles!posts_author_id_fkey(*))")) {
                                 filter { eq("user_id", user.id) }
