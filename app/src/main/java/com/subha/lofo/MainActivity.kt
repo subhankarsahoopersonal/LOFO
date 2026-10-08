@@ -56,11 +56,14 @@ class MainActivity : ComponentActivity() {
                     LocalOverscrollConfiguration provides null
                 ) {
                     val navController = rememberNavController()
+
+                    // FIX: This is our MASTER ViewModel instance.
+                    // It is scoped to the NavHost, meaning it pre-fetches data once
+                    // and holds onto it as long as the app is open!
                     val authViewModel: AuthViewModel = viewModel()
 
-                    // NEW: Wrap the NavHost in SharedTransitionLayout!
                     SharedTransitionLayout {
-                        val sharedTransitionScope = this // Capture the scope
+                        val sharedTransitionScope = this
 
                         NavHost(
                             navController = navController,
@@ -129,19 +132,19 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable(route = "profile_setup") {
-                                val authVm: AuthViewModel = viewModel()
+                                // FIX: Removed the local ViewModel creation. Using the Master instance.
                                 ProfileSetupScreen(
-                                    viewModel = authVm,
+                                    viewModel = authViewModel,
                                     onBackClick = { navController.popBackStack() },
                                     onContinueClick = { navController.navigate("home") { popUpTo("profile_setup") { inclusive = true } } }
                                 )
                             }
 
                             composable(route = "home") {
-                                val animatedVisibilityScope = this // Capture visibility scope for animations
+                                val animatedVisibilityScope = this
                                 HomeScreen(
-                                    sharedTransitionScope = sharedTransitionScope, // Pass scope down
-                                    animatedVisibilityScope = animatedVisibilityScope, // Pass scope down
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
                                     onNavigateToCreatePost = { navController.navigate("create_post") },
                                     onPostClick = { postId -> navController.navigate("post_details/$postId") },
                                     onNavigateToProfile = { navController.navigate("profile") },
@@ -150,7 +153,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable(route = "create_post") {
-                                val viewModel: CreatePostViewModel = viewModel()
+                                val viewModel: CreatePostViewModel = viewModel() // Local view model is fine here
                                 CreatePostScreen(
                                     viewModel = viewModel,
                                     onNavigateBack = { navController.navigate("home") { popUpTo("create_post") { inclusive = true } } }
@@ -159,12 +162,12 @@ class MainActivity : ComponentActivity() {
 
                             composable(route = "post_details/{postId}") { backStackEntry ->
                                 val postId = backStackEntry.arguments?.getString("postId") ?: ""
-                                val postDetailsViewModel: PostDetailsViewModel = viewModel()
-                                val animatedVisibilityScope = this // Capture visibility scope
+                                val postDetailsViewModel: PostDetailsViewModel = viewModel() // Local view model is fine here
+                                val animatedVisibilityScope = this
 
                                 PostDetailsScreen(
-                                    sharedTransitionScope = sharedTransitionScope, // Pass scope down
-                                    animatedVisibilityScope = animatedVisibilityScope, // Pass scope down
+                                    sharedTransitionScope = sharedTransitionScope,
+                                    animatedVisibilityScope = animatedVisibilityScope,
                                     postId = postId,
                                     viewModel = postDetailsViewModel,
                                     onBackClick = { navController.popBackStack() }
@@ -172,10 +175,15 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable("profile") {
-                                val authVm: AuthViewModel = viewModel()
+                                // FIX: Removed the local ViewModel creation.
+                                // Handing the Master instance to the ProfileScreen for 0.0ms loading times!
                                 ProfileScreen(
-                                    viewModel = authVm,
-                                    onLogoutClick = { authVm.logout { navController.navigate("email") { popUpTo(0) { inclusive = true } } } },
+                                    viewModel = authViewModel,
+                                    onLogoutClick = {
+                                        authViewModel.logout {
+                                            navController.navigate("email") { popUpTo(0) { inclusive = true } }
+                                        }
+                                    },
                                     onNavigateToPostDetails = { postId -> navController.navigate("post_details/$postId") }
                                 )
                             }
