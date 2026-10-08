@@ -23,7 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Campaign
-import androidx.compose.material.icons.outlined.ChatBubbleOutline // NEW: Imported the chat bubble icon
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PeopleOutline
@@ -35,6 +35,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -45,7 +46,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 
 // --- Custom Color Palette ---
 val AppBeige = Color(0xFFF6EFE6)
@@ -62,7 +62,6 @@ val TagGreenText = Color(0xFF2EA667)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
-// --- Data Models ---
 enum class NotificationType {
     COMMENT, LIKE, SAVED, TEAMMATE, EVENT, ACADEMIC_POST, FOLLOWER, ANNOUNCEMENT, SYSTEM
 }
@@ -80,12 +79,18 @@ data class NotificationItem(
 
 @Composable
 fun NotificationsScreen(
-    viewModel: NotificationsViewModel = viewModel(),
+    viewModel: NotificationsViewModel, // FIX: Pass it explicitly now!
     onBackClick: () -> Unit,
     onPostClick: (String) -> Unit
 ) {
     val groupedNotifications by viewModel.groupedNotifications.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
+
+    // NEW: Silent Background Refresh!
+    // Instantly renders what it has from app launch, but checks for new ones in the background
+    LaunchedEffect(Unit) {
+        viewModel.fetchNotifications(isInitialLoad = false)
+    }
 
     Scaffold(
         containerColor = AppBeige,
@@ -93,7 +98,7 @@ fun NotificationsScreen(
             NotificationsHeader(onBackClick = onBackClick)
         }
     ) { paddingValues ->
-        if (isLoading) {
+        if (isLoading && groupedNotifications.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = PrimaryBlue)
             }
@@ -177,7 +182,6 @@ fun NotificationCard(
     notification: NotificationItem,
     onClick: () -> Unit
 ) {
-    // --- UX UPDATED: Separated COMMENT from ACADEMIC_POST to give it a Chat Bubble icon ---
     val (iconVector, iconBgColor, iconColor) = when (notification.type) {
         NotificationType.COMMENT -> Triple(Icons.Outlined.ChatBubbleOutline, TagBlueBg, TagBlueText)
         NotificationType.ACADEMIC_POST -> Triple(Icons.Outlined.School, TagPurpleBg, TagPurpleText)

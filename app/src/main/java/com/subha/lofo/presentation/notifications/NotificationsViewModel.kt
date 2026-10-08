@@ -18,7 +18,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
-// Temporary DTO to catch the exact shape of your Supabase table
 @Serializable
 data class NotificationDto(
     val id: String,
@@ -38,16 +37,33 @@ class NotificationsViewModel : ViewModel() {
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
     init {
-        fetchNotifications()
+        // FIX: Wait for Supabase Auth to initialize BEFORE trying to fetch!
+        // This ensures the user's session is loaded from local storage first.
+        viewModelScope.launch {
+            try {
+                SupabaseClient.client.auth.awaitInitialization()
+                if (SupabaseClient.client.auth.currentUserOrNull() != null) {
+                    fetchNotifications(isInitialLoad = true)
+                } else {
+                    _isLoading.value = false // Not logged in
+                }
+            } catch (e: Exception) {
+                _isLoading.value = false
+            }
+        }
     }
 
-    fun fetchNotifications() {
+    fun fetchNotifications(isInitialLoad: Boolean = false) {
         viewModelScope.launch {
-            _isLoading.value = true
+            // FIX: If the screen is completely empty, ALWAYS turn on the loading state
+            // so we don't flash "No notifications yet."
+            if (_groupedNotifications.value.isEmpty()) {
+                _isLoading.value = true
+            }
+
             try {
                 val userId = SupabaseClient.client.auth.currentUserOrNull()?.id ?: return@launch
 
-                // 1. Fetch raw notifications for the logged-in user
                 val rawNotifs = SupabaseClient.client.from("notifications")
                     .select {
                         filter { eq("user_id", userId) }
@@ -55,7 +71,6 @@ class NotificationsViewModel : ViewModel() {
                     }
                     .decodeList<NotificationDto>()
 
-                // 2. Fetch the profiles (actors) and posts associated with these notifications
                 val actorIds = rawNotifs.map { it.actorId }.distinct()
                 val postIds = rawNotifs.mapNotNull { it.postId }.distinct()
 
@@ -71,7 +86,6 @@ class NotificationsViewModel : ViewModel() {
                         .decodeList<Post>()
                 } else emptyList()
 
-                // 3. Map everything into our clean UI model
                 val uiItems = rawNotifs.map { dto ->
                     val actor = profiles.find { it.id == dto.actorId }
                     val post = posts.find { it.id == dto.postId }
@@ -105,11 +119,10 @@ class NotificationsViewModel : ViewModel() {
                         timeAgo = getTimeAgo(dto.createdAt),
                         isUnread = dto.isUnread,
                         createdAt = dto.createdAt,
-                        postId = dto.postId // NEW: Connect the database ID to the UI model
+                        postId = dto.postId
                     )
                 }
 
-                // 4. Group them beautifully by date for the UI
                 _groupedNotifications.value = groupNotificationsByDate(uiItems)
 
             } catch (e: Exception) {
@@ -120,11 +133,9 @@ class NotificationsViewModel : ViewModel() {
         }
     }
 
-    // This handles removing the blue dot instantly when tapped!
     fun markAsRead(notificationId: String) {
         viewModelScope.launch {
             try {
-                // Optimistic UI update (feels instant to the user)
                 val currentGroups = _groupedNotifications.value.toMutableMap()
                 for ((key, list) in currentGroups) {
                     currentGroups[key] = list.map {
@@ -133,7 +144,6 @@ class NotificationsViewModel : ViewModel() {
                 }
                 _groupedNotifications.value = currentGroups
 
-                // Actual database update
                 SupabaseClient.client.from("notifications")
                     .update({ set("is_unread", false) }) {
                         filter { eq("id", notificationId) }

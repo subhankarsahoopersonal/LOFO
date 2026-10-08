@@ -37,6 +37,7 @@ import com.subha.lofo.presentation.auth.ProfileSetupScreen
 import com.subha.lofo.presentation.create_post.CreatePostScreen
 import com.subha.lofo.presentation.create_post.CreatePostViewModel
 import com.subha.lofo.presentation.feed.HomeScreen
+import com.subha.lofo.presentation.notifications.NotificationsViewModel // NEW: Imported the ViewModel
 import com.subha.lofo.presentation.post_details.PostDetailsScreen
 import com.subha.lofo.presentation.post_details.PostDetailsViewModel
 import com.subha.lofo.presentation.profile.ProfileScreen
@@ -57,10 +58,11 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val navController = rememberNavController()
 
-                    // FIX: This is our MASTER ViewModel instance.
-                    // It is scoped to the NavHost, meaning it pre-fetches data once
-                    // and holds onto it as long as the app is open!
+                    // FIX: These are our MASTER ViewModel instances.
+                    // They are scoped to the NavHost, meaning they pre-fetch data once
+                    // and hold onto it as long as the app is open!
                     val authViewModel: AuthViewModel = viewModel()
+                    val masterNotificationsViewModel: NotificationsViewModel = viewModel() // NEW: Hoisted Master Notifications ViewModel
 
                     SharedTransitionLayout {
                         val sharedTransitionScope = this
@@ -132,7 +134,6 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable(route = "profile_setup") {
-                                // FIX: Removed the local ViewModel creation. Using the Master instance.
                                 ProfileSetupScreen(
                                     viewModel = authViewModel,
                                     onBackClick = { navController.popBackStack() },
@@ -175,8 +176,6 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable("profile") {
-                                // FIX: Removed the local ViewModel creation.
-                                // Handing the Master instance to the ProfileScreen for 0.0ms loading times!
                                 ProfileScreen(
                                     viewModel = authViewModel,
                                     onLogoutClick = {
@@ -189,7 +188,9 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable(route = "notifications") {
+                                // FIX: Now using the Master Notifications ViewModel passed down from the top!
                                 com.subha.lofo.presentation.notifications.NotificationsScreen(
+                                    viewModel = masterNotificationsViewModel,
                                     onBackClick = { navController.popBackStack() },
                                     onPostClick = { postId -> navController.navigate("post_details/$postId") }
                                 )
