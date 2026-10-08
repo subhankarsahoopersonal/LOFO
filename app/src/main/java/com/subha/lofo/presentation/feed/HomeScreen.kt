@@ -95,7 +95,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.subha.lofo.presentation.notifications.NotificationsViewModel // NEW IMPORT
+import com.subha.lofo.presentation.notifications.NotificationsViewModel
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -163,7 +163,7 @@ fun HomeScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: HomeViewModel = viewModel(),
-    notificationsViewModel: NotificationsViewModel, // FIX: Pass the master NotificationsViewModel here!
+    notificationsViewModel: NotificationsViewModel,
     onNavigateToCreatePost: () -> Unit,
     onPostClick: (String) -> Unit,
     onNavigateToProfile: () -> Unit,
@@ -177,7 +177,6 @@ fun HomeScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val savedPostIds by viewModel.savedPostIds.collectAsState()
 
-    // FIX: Read the unread status directly from the Single Source of Truth
     val hasUnreadNotifications by notificationsViewModel.hasUnread.collectAsState()
 
     val haptics = LocalHapticFeedback.current
@@ -187,7 +186,12 @@ fun HomeScreen(
     LaunchedEffect(pullToRefreshState.isRefreshing) {
         if (pullToRefreshState.isRefreshing) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+
+            // 1. Fetch new posts for the feed
             viewModel.fetchPosts()
+
+            // 2. FIX: Silently fetch new notifications to update the blue dot!
+            notificationsViewModel.fetchNotifications(isInitialLoad = false)
         }
     }
 
