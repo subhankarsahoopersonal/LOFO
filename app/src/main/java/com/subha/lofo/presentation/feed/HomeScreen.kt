@@ -190,7 +190,7 @@ fun HomeScreen(
             // 1. Fetch new posts for the feed
             viewModel.fetchPosts()
 
-            // 2. FIX: Silently fetch new notifications to update the blue dot!
+            // 2. Silently fetch new notifications to update the blue dot!
             notificationsViewModel.fetchNotifications(isInitialLoad = false)
         }
     }
@@ -316,6 +316,7 @@ fun HomeScreen(
                         contentType = { "PostItem" }
                     ) { post ->
                         PostItem(
+                            modifier = Modifier.animateItem(), // FIX 1: SAAS Glide Animation!
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             post = post,
@@ -475,6 +476,7 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun PostItem(
+    modifier: Modifier = Modifier, // FIX 2: Added modifier parameter
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     appFont: FontFamily? = MaterialTheme.typography.bodyLarge.fontFamily,
@@ -494,7 +496,7 @@ fun PostItem(
     val coroutineScope = rememberCoroutineScope()
 
     with(sharedTransitionScope) {
-        Column(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = modifier.fillMaxWidth()) { // FIX 3: Apply modifier to parent!
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -510,7 +512,17 @@ fun PostItem(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = Color.LightGray) {
                         if (post.avatarUrl != null) {
-                            coil.compose.AsyncImage(model = post.avatarUrl, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                            // FIX 4: Optimized Coil image to stop scroll lag!
+                            coil.compose.AsyncImage(
+                                model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+                                    .data(post.avatarUrl)
+                                    .crossfade(true)
+                                    .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
+                                    .build(),
+                                contentDescription = null,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = androidx.compose.ui.layout.ContentScale.Crop
+                            )
                         } else {
                             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                 Icon(Icons.Outlined.PersonOutline, contentDescription = null, tint = Color.White)
