@@ -95,6 +95,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.subha.lofo.presentation.notifications.NotificationsViewModel // NEW IMPORT
 import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
@@ -162,6 +163,7 @@ fun HomeScreen(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     viewModel: HomeViewModel = viewModel(),
+    notificationsViewModel: NotificationsViewModel, // FIX: Pass the master NotificationsViewModel here!
     onNavigateToCreatePost: () -> Unit,
     onPostClick: (String) -> Unit,
     onNavigateToProfile: () -> Unit,
@@ -173,8 +175,10 @@ fun HomeScreen(
     val currentUserId by viewModel.currentUserId.collectAsState()
     val selectedCategory by viewModel.selectedCategory.collectAsState()
     val searchQuery by viewModel.searchQuery.collectAsState()
-    val hasUnreadNotifications by viewModel.hasUnreadNotifications.collectAsState()
     val savedPostIds by viewModel.savedPostIds.collectAsState()
+
+    // FIX: Read the unread status directly from the Single Source of Truth
+    val hasUnreadNotifications by notificationsViewModel.hasUnread.collectAsState()
 
     val haptics = LocalHapticFeedback.current
 
@@ -559,7 +563,6 @@ fun PostItem(
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                // FIX: Truncate title to 1 line with ellipsis!
                 if (post.title.isNotEmpty()) {
                     Text(
                         text = post.title,

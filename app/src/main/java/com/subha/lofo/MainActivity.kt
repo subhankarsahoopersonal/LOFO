@@ -146,6 +146,7 @@ class MainActivity : ComponentActivity() {
                                 HomeScreen(
                                     sharedTransitionScope = sharedTransitionScope,
                                     animatedVisibilityScope = animatedVisibilityScope,
+                                    notificationsViewModel = masterNotificationsViewModel, // FIX: Pass the master ViewModel here!
                                     onNavigateToCreatePost = { navController.navigate("create_post") },
                                     onPostClick = { postId -> navController.navigate("post_details/$postId") },
                                     onNavigateToProfile = { navController.navigate("profile") },

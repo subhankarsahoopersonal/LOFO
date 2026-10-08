@@ -36,16 +36,18 @@ class NotificationsViewModel : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
+    // NEW: Single Source of Truth for the blue dot!
+    private val _hasUnread = MutableStateFlow(false)
+    val hasUnread: StateFlow<Boolean> = _hasUnread.asStateFlow()
+
     init {
-        // FIX: Wait for Supabase Auth to initialize BEFORE trying to fetch!
-        // This ensures the user's session is loaded from local storage first.
         viewModelScope.launch {
             try {
                 SupabaseClient.client.auth.awaitInitialization()
                 if (SupabaseClient.client.auth.currentUserOrNull() != null) {
                     fetchNotifications(isInitialLoad = true)
                 } else {
-                    _isLoading.value = false // Not logged in
+                    _isLoading.value = false
                 }
             } catch (e: Exception) {
                 _isLoading.value = false
@@ -55,8 +57,6 @@ class NotificationsViewModel : ViewModel() {
 
     fun fetchNotifications(isInitialLoad: Boolean = false) {
         viewModelScope.launch {
-            // FIX: If the screen is completely empty, ALWAYS turn on the loading state
-            // so we don't flash "No notifications yet."
             if (_groupedNotifications.value.isEmpty()) {
                 _isLoading.value = true
             }
@@ -125,6 +125,9 @@ class NotificationsViewModel : ViewModel() {
 
                 _groupedNotifications.value = groupNotificationsByDate(uiItems)
 
+                // NEW: Update the blue dot state whenever we fetch!
+                _hasUnread.value = uiItems.any { it.isUnread }
+
             } catch (e: Exception) {
                 e.printStackTrace()
             } finally {
@@ -143,6 +146,9 @@ class NotificationsViewModel : ViewModel() {
                     }
                 }
                 _groupedNotifications.value = currentGroups
+
+                // NEW: Instantly update the blue dot state when an item is tapped!
+                _hasUnread.value = currentGroups.values.flatten().any { it.isUnread }
 
                 SupabaseClient.client.from("notifications")
                     .update({ set("is_unread", false) }) {
