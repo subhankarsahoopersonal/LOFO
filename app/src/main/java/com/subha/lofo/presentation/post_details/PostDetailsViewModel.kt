@@ -13,6 +13,9 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +34,6 @@ class PostDetailsViewModel : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    // NEW: Dedicated state just for the comments!
     private val _isCommentsLoading = MutableStateFlow(true)
     val isCommentsLoading: StateFlow<Boolean> = _isCommentsLoading.asStateFlow()
 
@@ -47,6 +49,9 @@ class PostDetailsViewModel : ViewModel() {
     private val _isSavedByMe = MutableStateFlow(false)
     val isSavedByMe: StateFlow<Boolean> = _isSavedByMe.asStateFlow()
 
+    // NEW: Debounce job specifically for the details screen
+    private var likeJob: Job? = null
+
     init {
         _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
     }
@@ -60,7 +65,6 @@ class PostDetailsViewModel : ViewModel() {
         }
     }
 
-    // FIX: Pass the background refresh flag down so we don't show skeletons when sending a new comment
     fun fetchComments(postId: String, isBackgroundRefresh: Boolean = false) {
         viewModelScope.launch {
             if (!isBackgroundRefresh && _comments.value.isEmpty()) {
@@ -80,7 +84,7 @@ class PostDetailsViewModel : ViewModel() {
             } catch (e: Exception) {
                 println("SUPABASE FETCH COMMENTS ERROR: ${e.message}")
             } finally {
-                _isCommentsLoading.value = false // Turn off skeleton loader
+                _isCommentsLoading.value = false
             }
         }
     }
@@ -104,7 +108,6 @@ class PostDetailsViewModel : ViewModel() {
         viewModelScope.launch {
             val cachedPost = PostRepository.getPostById(postId)
 
-            // FIX: Instantly grab the saved state from cache so the icon doesn't flash!
             if (!isBackgroundRefresh && _post.value == null) {
                 _isSavedByMe.value = PostRepository.isPostSaved(postId)
             }
@@ -159,29 +162,45 @@ class PostDetailsViewModel : ViewModel() {
     }
 
     fun toggleLike(postId: String) {
-        viewModelScope.launch {
+        val userId = _currentUserId.value ?: return
+        val currentPost = _post.value ?: return
+        val hasLiked = currentPost.likes.any { it.userId == userId }
+
+        // Optimistic update
+        val newLikes = if (hasLiked) {
+            currentPost.likes.filter { it.userId != userId }
+        } else {
+            currentPost.likes + Like(postId = postId, userId = userId)
+        }
+        _post.value = currentPost.copy(likes = newLikes)
+
+        // Cancel previous job
+        likeJob?.cancel()
+
+        // Start Debounced Job
+        likeJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(500) // Wait for them to stop tapping
+
             try {
-                val userId = _currentUserId.value ?: return@launch
-                val currentPost = _post.value ?: return@launch
-
-                val hasLiked = currentPost.likes.any { it.userId == userId }
-
-                val newLikes = if (hasLiked) {
-                    currentPost.likes.filter { it.userId != userId }
-                } else {
-                    currentPost.likes + Like(postId = postId, userId = userId)
-                }
-                _post.value = currentPost.copy(likes = newLikes)
-
                 if (hasLiked) {
                     SupabaseClient.client.from("likes").delete {
                         filter { eq("post_id", postId); eq("user_id", userId) }
+                    }
+                    // Clean up notifications explicitly!
+                    SupabaseClient.client.from("notifications").delete {
+                        filter {
+                            eq("post_id", postId)
+                            eq("actor_id", userId)
+                            eq("type", "LIKE")
+                        }
                     }
                 } else {
                     SupabaseClient.client.from("likes").insert(InsertLike(postId = postId, userId = userId))
                 }
             } catch (e: Exception) {
-                fetchPostDetails(postId, isBackgroundRefresh = true)
+                withContext(Dispatchers.Main) {
+                    fetchPostDetails(postId, isBackgroundRefresh = true)
+                }
             }
         }
     }
@@ -193,7 +212,6 @@ class PostDetailsViewModel : ViewModel() {
 
             _isSavedByMe.value = !currentlySaved
 
-            // Keep the cache in sync instantly
             val updatedSavedPosts = if (_isSavedByMe.value) {
                 PostRepository.getSavedPosts() + postId
             } else {
@@ -213,7 +231,6 @@ class PostDetailsViewModel : ViewModel() {
             } catch (e: Exception) {
                 _isSavedByMe.value = currentlySaved
 
-                // Rollback cache if network fails
                 val rolledBackSavedPosts = if (currentlySaved) {
                     PostRepository.getSavedPosts() + postId
                 } else {

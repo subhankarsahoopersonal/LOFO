@@ -3,7 +3,7 @@ package com.subha.lofo.presentation.feed
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.subha.lofo.data.network.SupabaseClient
-import com.subha.lofo.data.repository.PostRepository // NEW: Imported the repository
+import com.subha.lofo.data.repository.PostRepository
 import com.subha.lofo.domain.model.InsertLike
 import com.subha.lofo.domain.model.Like
 import com.subha.lofo.domain.model.Post
@@ -11,12 +11,15 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.Dispatchers
 
 @Serializable
 data class UnreadCheck(val id: String)
@@ -55,6 +58,9 @@ class HomeViewModel : ViewModel() {
 
     private val _savedPostIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPostIds: StateFlow<Set<String>> = _savedPostIds.asStateFlow()
+
+    // NEW: The Job map to handle rapid-tap debouncing for each specific post!
+    private val likeJobs = mutableMapOf<String, Job>()
 
     init {
         fetchCurrentUser()
@@ -130,7 +136,6 @@ class HomeViewModel : ViewModel() {
                         .decodeList<SaveRecord>()
                     _savedPostIds.value = fetchedSaves.map { it.postId }.toSet()
 
-                    // CACHE FIX: Store the saved post IDs in the repository!
                     PostRepository.updateSavedPosts(_savedPostIds.value)
                 } catch (e: Exception) {
                     println("🚨 SAVES FETCH ERROR: ${e.message}")
@@ -152,42 +157,58 @@ class HomeViewModel : ViewModel() {
     }
 
     fun toggleLike(postId: String) {
-        viewModelScope.launch {
-            val currentUserId = _currentUserId.value ?: return@launch
-            val postToUpdate = _posts.value.find { it.id == postId } ?: return@launch
-            val hasLiked = postToUpdate.likes.any { it.userId == currentUserId }
+        val currentUserId = _currentUserId.value ?: return
+        val postToUpdate = _posts.value.find { it.id == postId } ?: return
+        val hasLiked = postToUpdate.likes.any { it.userId == currentUserId }
 
-            // Optimistic UI
-            val updatedPosts = _posts.value.map { post ->
-                if (post.id == postId) {
-                    val newLikes = if (hasLiked) {
-                        post.likes.filter { it.userId != currentUserId }
-                    } else {
-                        post.likes + Like(postId = postId, userId = currentUserId)
-                    }
-                    post.copy(likes = newLikes)
-                } else post
-            }
-            _posts.value = updatedPosts
+        // 1. Optimistic UI - Update the screen instantly
+        val updatedPosts = _posts.value.map { post ->
+            if (post.id == postId) {
+                val newLikes = if (hasLiked) {
+                    post.likes.filter { it.userId != currentUserId }
+                } else {
+                    post.likes + Like(postId = postId, userId = currentUserId)
+                }
+                post.copy(likes = newLikes)
+            } else post
+        }
+        _posts.value = updatedPosts
+        PostRepository.updatePosts(updatedPosts)
 
-            // CACHE FIX: Keep the repository perfectly in sync if they like a post
-            PostRepository.updatePosts(updatedPosts)
+        // 2. Cancel any previous network call for this specific post
+        likeJobs[postId]?.cancel()
+
+        // 3. Start a new Job with a delay (The Debounce Shield)
+        likeJobs[postId] = viewModelScope.launch(Dispatchers.IO) {
+            delay(500) // Wait half a second to see if they tap it again!
 
             try {
                 if (hasLiked) {
+                    // FINAL DECISION: They unliked it. Remove the like from the DB.
                     SupabaseClient.client.from("likes").delete {
                         filter {
                             eq("post_id", postId)
                             eq("user_id", currentUserId)
                         }
                     }
+                    // DATABASE CLEANUP: Explicitly destroy the notification to prevent ghost blue dots
+                    SupabaseClient.client.from("notifications").delete {
+                        filter {
+                            eq("post_id", postId)
+                            eq("actor_id", currentUserId)
+                            eq("type", "LIKE")
+                        }
+                    }
                 } else {
+                    // FINAL DECISION: They liked it. Insert the new like.
+                    // (Supabase triggers will automatically handle the new notification)
                     val newLike = InsertLike(postId = postId, userId = currentUserId)
                     SupabaseClient.client.from("likes").insert(newLike)
                 }
             } catch (e: Exception) {
                 println("🚨 SUPABASE LIKE ERROR: ${e.message}")
-                fetchPosts() // Fallback if it fails
+                // If it fails, refresh from server to fix the UI
+                withContext(Dispatchers.Main) { fetchPosts() }
             }
         }
     }
@@ -197,17 +218,14 @@ class HomeViewModel : ViewModel() {
             val currentUserId = _currentUserId.value ?: return@launch
             val isCurrentlySaved = _savedPostIds.value.contains(postId)
 
-            // 1. Optimistic Update
             _savedPostIds.value = if (isCurrentlySaved) {
                 _savedPostIds.value - postId
             } else {
                 _savedPostIds.value + postId
             }
 
-            // CACHE FIX: Sync the optimistic update to the repository immediately
             PostRepository.updateSavedPosts(_savedPostIds.value)
 
-            // 2. Network Call
             try {
                 if (isCurrentlySaved) {
                     SupabaseClient.client.from("saves").delete {
@@ -230,7 +248,6 @@ class HomeViewModel : ViewModel() {
                     _savedPostIds.value - postId
                 }
 
-                // Rollback cache
                 PostRepository.updateSavedPosts(_savedPostIds.value)
             }
         }
