@@ -1,6 +1,7 @@
 package com.subha.lofo.presentation.create_post
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler // NEW: Added BackHandler import
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -115,7 +116,7 @@ fun CreatePostScreen(
         }
     }
 
-    // NEW: Live Countdown Logic for Seconds
+    // Live Countdown Logic for Seconds
     LaunchedEffect(rateLimitState.totalSecondsRemaining) {
         if (rateLimitState.totalSecondsRemaining != null) {
             currentSecondsRemaining = rateLimitState.totalSecondsRemaining
@@ -131,6 +132,12 @@ fun CreatePostScreen(
         }
     }
 
+    // NEW: Intercept the system back button/swipe so it triggers the refresh logic!
+    // We disable it while uploading so they can't interrupt the network call.
+    BackHandler(enabled = !isUploading) {
+        onNavigateBack()
+    }
+
     Scaffold(
         containerColor = AppBeige,
         topBar = {
@@ -142,7 +149,7 @@ fun CreatePostScreen(
                     }
                 },
                 actions = {
-                    // NEW: Display the remaining allowance in the top bar
+                    // Display the remaining allowance in the top bar
                     Box(
                         modifier = Modifier
                             .padding(end = 16.dp)
@@ -294,7 +301,6 @@ fun CreatePostScreen(
                 if (isUploading) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
                 } else if (currentSecondsRemaining != null) {
-                    // NEW: Shows exact MM:SS countdown!
                     Text("Limit Reached. Wait ${formatTime(currentSecondsRemaining!!)}", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
                 } else {
                     Text("Publish Post", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
