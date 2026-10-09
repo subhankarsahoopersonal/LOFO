@@ -14,18 +14,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -62,16 +59,6 @@ fun EmailScreen(onBackClick: () -> Unit, onContinueClick: (String) -> Unit) {
                 .padding(horizontal = 24.dp)
                 .systemBarsPadding()
         ) {
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Back Button
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier.background(Color.Black.copy(alpha = 0.05f), CircleShape)
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextDark)
-            }
-
             Spacer(modifier = Modifier.height(32.dp))
 
             Text(
@@ -117,7 +104,7 @@ fun EmailScreen(onBackClick: () -> Unit, onContinueClick: (String) -> Unit) {
             // Send OTP Button
             Button(
                 onClick = { onContinueClick(email) },
-                enabled = email.isEmpty() || isEmailValid, // Enabled empty for testing, restrict in prod
+                enabled = email.isEmpty() || isEmailValid,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(28.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue)
