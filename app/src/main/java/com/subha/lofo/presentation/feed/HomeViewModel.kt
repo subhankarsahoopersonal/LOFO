@@ -11,6 +11,7 @@ import io.github.jan.supabase.auth.auth
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
-import kotlinx.coroutines.Dispatchers
 
 @Serializable
 data class UnreadCheck(val id: String)
@@ -59,12 +59,21 @@ class HomeViewModel : ViewModel() {
     private val _savedPostIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPostIds: StateFlow<Set<String>> = _savedPostIds.asStateFlow()
 
-    // NEW: The Job map to handle rapid-tap debouncing for each specific post!
     private val likeJobs = mutableMapOf<String, Job>()
 
     init {
-        fetchCurrentUser()
-        fetchPosts()
+        // FIX: Force ViewModel to wait for auth before fetching posts
+        // to guarantee currentUserId is never null when mapping likes!
+        viewModelScope.launch {
+            try {
+                SupabaseClient.client.auth.awaitInitialization()
+                _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
+            } catch (e: Exception) {
+                e.printStackTrace()
+            } finally {
+                fetchPosts()
+            }
+        }
     }
 
     fun setCategory(category: String) {
@@ -73,10 +82,6 @@ class HomeViewModel : ViewModel() {
 
     fun updateSearchQuery(query: String) {
         _searchQuery.value = query
-    }
-
-    private fun fetchCurrentUser() {
-        _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
     }
 
     private fun checkUnreadNotifications() {
@@ -103,6 +108,10 @@ class HomeViewModel : ViewModel() {
     fun fetchPosts() {
         viewModelScope.launch {
             _isLoading.value = true
+
+            // Refresh the User ID just in case they logged out/in
+            _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
+
             checkUnreadNotifications()
 
             var tempPosts = emptyList<Post>()
@@ -161,7 +170,6 @@ class HomeViewModel : ViewModel() {
         val postToUpdate = _posts.value.find { it.id == postId } ?: return
         val hasLiked = postToUpdate.likes.any { it.userId == currentUserId }
 
-        // 1. Optimistic UI - Update the screen instantly
         val updatedPosts = _posts.value.map { post ->
             if (post.id == postId) {
                 val newLikes = if (hasLiked) {
@@ -175,23 +183,18 @@ class HomeViewModel : ViewModel() {
         _posts.value = updatedPosts
         PostRepository.updatePosts(updatedPosts)
 
-        // 2. Cancel any previous network call for this specific post
         likeJobs[postId]?.cancel()
-
-        // 3. Start a new Job with a delay (The Debounce Shield)
         likeJobs[postId] = viewModelScope.launch(Dispatchers.IO) {
-            delay(500) // Wait half a second to see if they tap it again!
+            delay(500)
 
             try {
                 if (hasLiked) {
-                    // FINAL DECISION: They unliked it. Remove the like from the DB.
                     SupabaseClient.client.from("likes").delete {
                         filter {
                             eq("post_id", postId)
                             eq("user_id", currentUserId)
                         }
                     }
-                    // DATABASE CLEANUP: Explicitly destroy the notification to prevent ghost blue dots
                     SupabaseClient.client.from("notifications").delete {
                         filter {
                             eq("post_id", postId)
@@ -200,14 +203,11 @@ class HomeViewModel : ViewModel() {
                         }
                     }
                 } else {
-                    // FINAL DECISION: They liked it. Insert the new like.
-                    // (Supabase triggers will automatically handle the new notification)
                     val newLike = InsertLike(postId = postId, userId = currentUserId)
                     SupabaseClient.client.from("likes").insert(newLike)
                 }
             } catch (e: Exception) {
                 println("🚨 SUPABASE LIKE ERROR: ${e.message}")
-                // If it fails, refresh from server to fix the UI
                 withContext(Dispatchers.Main) { fetchPosts() }
             }
         }
@@ -254,17 +254,17 @@ class HomeViewModel : ViewModel() {
     }
 
     fun reportPost(postId: String, reason: String, context: android.content.Context) {
-        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             try {
                 val userId = _currentUserId.value ?: return@launch
                 val reportData = mapOf("post_id" to postId, "reporter_id" to userId, "reason" to reason)
                 SupabaseClient.client.from("post_reports").insert(reportData)
 
-                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                withContext(Dispatchers.Main) {
                     android.widget.Toast.makeText(context, "Report submitted. Thank you for keeping LO&FO safe.", android.widget.Toast.LENGTH_SHORT).show()
                 }
             } catch (e: Exception) {
-                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                withContext(Dispatchers.Main) {
                     val errorMsg = e.message ?: "Failed to report post"
                     android.widget.Toast.makeText(context, errorMsg, android.widget.Toast.LENGTH_LONG).show()
                 }
