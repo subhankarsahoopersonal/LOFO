@@ -121,6 +121,11 @@ val SearchBg = Color(0xFFFFFFFF)
 val DividerColor = Color(0xFFE5DCD0)
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
+// FIX: Imported missing colors for the chips!
+val TagGreenBg = Color(0xFFDFF5E8)
+val TagGreenText = Color(0xFF2EA667)
+val TagBlueBg = Color(0xFFDFEAFF)
+val TagBlueText = Color(0xFF4980F0)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -156,7 +161,6 @@ fun PostDetailsScreen(
     val bottomBarHeightPx = remember { mutableStateOf(0f) }
     val bottomBarOffsetHeightPx = remember { mutableStateOf(0f) }
 
-    // NEW: Intercept system back button / swipe gestures
     BackHandler {
         onBackClick()
     }
@@ -559,6 +563,18 @@ fun PostContentSection(
     val saveScale = remember { Animatable(1f) }
     val coroutineScope = rememberCoroutineScope()
 
+    // FIX: Created dynamic color mappings matching the Home Screen!
+    val tagBg = when (post.category) {
+        "Academic", "Academic Help" -> TagPurpleBg
+        "Lost & Found" -> TagGreenBg
+        else -> TagBlueBg // General
+    }
+    val tagText = when (post.category) {
+        "Academic", "Academic Help" -> TagPurpleText
+        "Lost & Found" -> TagGreenText
+        else -> TagBlueText // General
+    }
+
     with(sharedTransitionScope) {
         Column(
             modifier = Modifier
@@ -611,12 +627,13 @@ fun PostContentSection(
                     Text("$regNumber • $postTime", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
                 }
 
+                // FIX: Use the dynamically assigned tag colors here!
                 Box(
                     modifier = Modifier
-                        .background(TagPurpleBg, RoundedCornerShape(16.dp))
+                        .background(tagBg, RoundedCornerShape(16.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 ) {
-                    Text(post.category, color = TagPurpleText, fontFamily = appFont, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text(post.category, color = tagText, fontFamily = appFont, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
