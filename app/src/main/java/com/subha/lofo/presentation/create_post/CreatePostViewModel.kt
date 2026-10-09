@@ -20,13 +20,69 @@ import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
+// NEW: Data class to hold both allowance and precise countdown info
+data class RateLimitState(
+    val postsRemaining: Int = 2,
+    val totalSecondsRemaining: Long? = null
+)
+
 class CreatePostViewModel : ViewModel() {
 
     private val MAX_FILE_SIZE = 5 * 1024 * 1024
 
-    // NEW: Expose the rate limit status to the UI so we can show a countdown
-    private val _rateLimitMinutesRemaining = MutableStateFlow<Long?>(null)
-    val rateLimitMinutesRemaining: StateFlow<Long?> = _rateLimitMinutesRemaining.asStateFlow()
+    // NEW: Expose the detailed rate limit status
+    private val _rateLimitState = MutableStateFlow(RateLimitState())
+    val rateLimitState: StateFlow<RateLimitState> = _rateLimitState.asStateFlow()
+
+    init {
+        // Pre-check the limit as soon as the screen opens so the UI is ready
+        checkRateLimit()
+    }
+
+    private fun checkRateLimit(onLimitReached: (() -> Unit)? = null) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val currentUserId = SupabaseClient.client.auth.currentUserOrNull()?.id ?: return@launch
+                val allPosts = SupabaseClient.client.from("posts").select().decodeList<Post>()
+                val oneHourAgo = Instant.now().minus(1, ChronoUnit.HOURS)
+
+                val recentPosts = allPosts.filter { post ->
+                    post.authorId == currentUserId &&
+                            try {
+                                val timeString = if (!post.createdAt.endsWith("Z") && !post.createdAt.contains("+")) "${post.createdAt}Z" else post.createdAt
+                                Instant.parse(timeString).isAfter(oneHourAgo)
+                            } catch (e: Exception) { false }
+                }.sortedBy { it.createdAt }
+
+                val postsRemaining = (2 - recentPosts.size).coerceAtLeast(0)
+
+                if (recentPosts.size >= 2) {
+                    val oldestLimitingPostTime = try {
+                        val timeString = if (!recentPosts.first().createdAt.endsWith("Z") && !recentPosts.first().createdAt.contains("+")) "${recentPosts.first().createdAt}Z" else recentPosts.first().createdAt
+                        Instant.parse(timeString)
+                    } catch (e: Exception) { Instant.now() }
+
+                    val limitLiftsAt = oldestLimitingPostTime.plus(1, ChronoUnit.HOURS)
+                    // Calculate total seconds for the precise UI countdown
+                    val secondsRemaining = ChronoUnit.SECONDS.between(Instant.now(), limitLiftsAt)
+
+                    withContext(Dispatchers.Main) {
+                        _rateLimitState.value = RateLimitState(
+                            postsRemaining = postsRemaining,
+                            totalSecondsRemaining = if (secondsRemaining <= 0) 1L else secondsRemaining
+                        )
+                        onLimitReached?.invoke()
+                    }
+                } else {
+                    withContext(Dispatchers.Main) {
+                        _rateLimitState.value = RateLimitState(postsRemaining = postsRemaining, totalSecondsRemaining = null)
+                    }
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
 
     fun submitPost(
         title: String,
@@ -46,7 +102,6 @@ class CreatePostViewModel : ViewModel() {
                 val allPosts = SupabaseClient.client.from("posts").select().decodeList<Post>()
                 val oneHourAgo = Instant.now().minus(1, ChronoUnit.HOURS)
 
-                // Get all posts by this user from the last hour, sorted oldest first
                 val recentPosts = allPosts.filter { post ->
                     post.authorId == currentUserId &&
                             try {
@@ -56,29 +111,21 @@ class CreatePostViewModel : ViewModel() {
                 }.sortedBy { it.createdAt }
 
                 if (recentPosts.size >= 2) {
-                    // Find the oldest post in the 1-hour window. The limit lifts 60 mins after THIS post.
                     val oldestLimitingPostTime = try {
                         val timeString = if (!recentPosts.first().createdAt.endsWith("Z") && !recentPosts.first().createdAt.contains("+")) "${recentPosts.first().createdAt}Z" else recentPosts.first().createdAt
                         Instant.parse(timeString)
                     } catch (e: Exception) { Instant.now() }
 
                     val limitLiftsAt = oldestLimitingPostTime.plus(1, ChronoUnit.HOURS)
-                    val minutesRemaining = ChronoUnit.MINUTES.between(Instant.now(), limitLiftsAt)
-
-                    // Ensure it doesn't show 0 or negative if milliseconds are weird
-                    val displayMinutes = if (minutesRemaining <= 0) 1L else minutesRemaining
+                    val secondsRemaining = ChronoUnit.SECONDS.between(Instant.now(), limitLiftsAt)
+                    val displaySeconds = if (secondsRemaining <= 0) 1L else secondsRemaining
 
                     withContext(Dispatchers.Main) {
-                        _rateLimitMinutesRemaining.value = displayMinutes
-                        Toast.makeText(context, "Rate limit reached. Try again in $displayMinutes minutes.", Toast.LENGTH_LONG).show()
+                        _rateLimitState.value = RateLimitState(postsRemaining = 0, totalSecondsRemaining = displaySeconds)
+                        Toast.makeText(context, "Rate limit reached. Try again later.", Toast.LENGTH_LONG).show()
                         onError()
                     }
                     return@launch
-                } else {
-                    // Clear the rate limit if they pass the check
-                    withContext(Dispatchers.Main) {
-                        _rateLimitMinutesRemaining.value = null
-                    }
                 }
 
                 val uploadedUrls = mutableListOf<String>()

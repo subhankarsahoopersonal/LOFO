@@ -55,6 +55,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
 
@@ -71,6 +72,13 @@ val TagGreenText = Color(0xFF2EA667)
 val TagBlueBg = Color(0xFFDFEAFF)
 val TagBlueText = Color(0xFF4980F0)
 
+// Helper to format seconds into MM:SS
+fun formatTime(seconds: Long): String {
+    val minutes = seconds / 60
+    val remainingSeconds = seconds % 60
+    return String.format("%02d:%02d", minutes, remainingSeconds)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreatePostScreen(
@@ -83,11 +91,9 @@ fun CreatePostScreen(
     var selectedImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isUploading by remember { mutableStateOf(false) }
 
-    // NEW: Observe the rate limit state from the ViewModel
-    val rateLimitMinutes by viewModel.rateLimitMinutesRemaining.collectAsState()
-
-    // NEW: Local state for the live countdown timer
-    var currentCountdown by remember { mutableStateOf<Long?>(null) }
+    // Observe the detailed rate limit state
+    val rateLimitState by viewModel.rateLimitState.collectAsState()
+    var currentSecondsRemaining by remember { mutableStateOf<Long?>(null) }
 
     val categories = listOf("Academic", "Lost & Found", "General")
     var selectedCategory by remember { mutableStateOf(categories.first()) }
@@ -109,18 +115,19 @@ fun CreatePostScreen(
         }
     }
 
-    // NEW: Live Countdown Logic!
-    // When the viewmodel says we are rate limited, start ticking down every minute
-    LaunchedEffect(rateLimitMinutes) {
-        if (rateLimitMinutes != null) {
-            currentCountdown = rateLimitMinutes
-            while (currentCountdown != null && currentCountdown!! > 0) {
-                delay(60000) // Wait 1 minute
-                currentCountdown = currentCountdown!! - 1
+    // NEW: Live Countdown Logic for Seconds
+    LaunchedEffect(rateLimitState.totalSecondsRemaining) {
+        if (rateLimitState.totalSecondsRemaining != null) {
+            currentSecondsRemaining = rateLimitState.totalSecondsRemaining
+            while (currentSecondsRemaining != null && currentSecondsRemaining!! > 0) {
+                delay(1000) // Wait 1 second
+                currentSecondsRemaining = currentSecondsRemaining!! - 1
             }
-            if (currentCountdown == 0L) {
-                currentCountdown = null // Remove the block!
+            if (currentSecondsRemaining == 0L) {
+                currentSecondsRemaining = null
             }
+        } else {
+            currentSecondsRemaining = null
         }
     }
 
@@ -132,6 +139,23 @@ fun CreatePostScreen(
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack, enabled = !isUploading) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = TextDark)
+                    }
+                },
+                actions = {
+                    // NEW: Display the remaining allowance in the top bar
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 16.dp)
+                            .background(if (rateLimitState.postsRemaining == 0) Color(0xFFFFEBEE) else TagGreenBg, RoundedCornerShape(12.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "${rateLimitState.postsRemaining}/2 left",
+                            color = if (rateLimitState.postsRemaining == 0) Color(0xFFD32F2F) else TagGreenText,
+                            fontFamily = appFont,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = AppBeige)
@@ -237,7 +261,7 @@ fun CreatePostScreen(
                 }
             }
 
-            // NEW: The button now reacts dynamically to the countdown!
+            // The button reacts dynamically to the live seconds countdown
             Button(
                 onClick = {
                     if (title.isNotBlank() && description.isNotBlank()) {
@@ -262,16 +286,16 @@ fun CreatePostScreen(
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = if (currentCountdown != null) Color(0xFFD32F2F) else PrimaryBlue,
+                    containerColor = if (currentSecondsRemaining != null) Color(0xFFD32F2F) else PrimaryBlue,
                     disabledContainerColor = DividerColor
                 ),
-                // Disable button if uploading OR if currently rate-limited
-                enabled = title.isNotBlank() && description.isNotBlank() && !isUploading && currentCountdown == null
+                enabled = title.isNotBlank() && description.isNotBlank() && !isUploading && currentSecondsRemaining == null
             ) {
                 if (isUploading) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
-                } else if (currentCountdown != null) {
-                    Text("Limit Reached. Wait $currentCountdown min", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
+                } else if (currentSecondsRemaining != null) {
+                    // NEW: Shows exact MM:SS countdown!
+                    Text("Limit Reached. Wait ${formatTime(currentSecondsRemaining!!)}", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
                 } else {
                     Text("Publish Post", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
                 }
