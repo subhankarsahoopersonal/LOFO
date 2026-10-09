@@ -37,6 +37,7 @@ import com.subha.lofo.presentation.auth.ProfileSetupScreen
 import com.subha.lofo.presentation.create_post.CreatePostScreen
 import com.subha.lofo.presentation.create_post.CreatePostViewModel
 import com.subha.lofo.presentation.feed.HomeScreen
+import com.subha.lofo.presentation.feed.HomeViewModel // NEW: Imported HomeViewModel
 import com.subha.lofo.presentation.notifications.NotificationsViewModel
 import com.subha.lofo.presentation.post_details.PostDetailsScreen
 import com.subha.lofo.presentation.post_details.PostDetailsViewModel
@@ -58,8 +59,10 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val navController = rememberNavController()
 
+                    // FIX: All our Core ViewModels are now Hoisted Masters!
                     val authViewModel: AuthViewModel = viewModel()
                     val masterNotificationsViewModel: NotificationsViewModel = viewModel()
+                    val masterHomeViewModel: HomeViewModel = viewModel() // NEW: Hoisted Home ViewModel
 
                     SharedTransitionLayout {
                         val sharedTransitionScope = this
@@ -143,6 +146,7 @@ class MainActivity : ComponentActivity() {
                                 HomeScreen(
                                     sharedTransitionScope = sharedTransitionScope,
                                     animatedVisibilityScope = animatedVisibilityScope,
+                                    viewModel = masterHomeViewModel, // FIX: Pass the master HomeViewModel here
                                     notificationsViewModel = masterNotificationsViewModel,
                                     onNavigateToCreatePost = { navController.navigate("create_post") },
                                     onPostClick = { postId -> navController.navigate("post_details/$postId") },
@@ -155,9 +159,11 @@ class MainActivity : ComponentActivity() {
                                 val viewModel: CreatePostViewModel = viewModel()
                                 CreatePostScreen(
                                     viewModel = viewModel,
-                                    // FIX: We now use popBackStack to simply slide the screen away
-                                    // without destroying and recreating the Home feed.
-                                    onNavigateBack = { navController.popBackStack() }
+                                    onNavigateBack = {
+                                        // FIX: Silently trigger a refresh on the home screen right before we pop back!
+                                        masterHomeViewModel.fetchPosts()
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
 
@@ -171,7 +177,12 @@ class MainActivity : ComponentActivity() {
                                     animatedVisibilityScope = animatedVisibilityScope,
                                     postId = postId,
                                     viewModel = postDetailsViewModel,
-                                    onBackClick = { navController.popBackStack() }
+                                    onBackClick = {
+                                        // Bonus FIX: Also silently refresh home when leaving post details,
+                                        // ensuring likes and comments counts stay perfectly in sync!
+                                        masterHomeViewModel.fetchPosts()
+                                        navController.popBackStack()
+                                    }
                                 )
                             }
 
