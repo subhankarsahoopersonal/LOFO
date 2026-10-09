@@ -41,6 +41,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 val AppBeige = Color(0xFFF6EFE6)
 val TextDark = Color(0xFF1E1E1E)
@@ -80,6 +83,12 @@ fun CreatePostScreen(
     var selectedImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isUploading by remember { mutableStateOf(false) }
 
+    // NEW: Observe the rate limit state from the ViewModel
+    val rateLimitMinutes by viewModel.rateLimitMinutesRemaining.collectAsState()
+
+    // NEW: Local state for the live countdown timer
+    var currentCountdown by remember { mutableStateOf<Long?>(null) }
+
     val categories = listOf("Academic", "Lost & Found", "General")
     var selectedCategory by remember { mutableStateOf(categories.first()) }
     val appFont = MaterialTheme.typography.bodyLarge.fontFamily
@@ -97,6 +106,21 @@ fun CreatePostScreen(
             "Academic" -> TagBlueBg to TagBlueText
             "Lost & Found" -> TagPurpleBg to TagPurpleText
             else -> TagGreenBg to TagGreenText
+        }
+    }
+
+    // NEW: Live Countdown Logic!
+    // When the viewmodel says we are rate limited, start ticking down every minute
+    LaunchedEffect(rateLimitMinutes) {
+        if (rateLimitMinutes != null) {
+            currentCountdown = rateLimitMinutes
+            while (currentCountdown != null && currentCountdown!! > 0) {
+                delay(60000) // Wait 1 minute
+                currentCountdown = currentCountdown!! - 1
+            }
+            if (currentCountdown == 0L) {
+                currentCountdown = null // Remove the block!
+            }
         }
     }
 
@@ -213,12 +237,12 @@ fun CreatePostScreen(
                 }
             }
 
+            // NEW: The button now reacts dynamically to the countdown!
             Button(
                 onClick = {
                     if (title.isNotBlank() && description.isNotBlank()) {
                         isUploading = true
 
-                        // --- UPDATED CALL: Now includes onError ---
                         viewModel.submitPost(
                             title = title,
                             description = description,
@@ -230,18 +254,24 @@ fun CreatePostScreen(
                                 onNavigateBack()
                             },
                             onError = {
-                                isUploading = false // Stops the button from spinning forever!
+                                isUploading = false
                             }
                         )
                     }
                 },
                 modifier = Modifier.fillMaxWidth().height(56.dp),
                 shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = PrimaryBlue, disabledContainerColor = DividerColor),
-                enabled = title.isNotBlank() && description.isNotBlank() && !isUploading
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (currentCountdown != null) Color(0xFFD32F2F) else PrimaryBlue,
+                    disabledContainerColor = DividerColor
+                ),
+                // Disable button if uploading OR if currently rate-limited
+                enabled = title.isNotBlank() && description.isNotBlank() && !isUploading && currentCountdown == null
             ) {
                 if (isUploading) {
                     CircularProgressIndicator(color = Color.White, modifier = Modifier.size(24.dp))
+                } else if (currentCountdown != null) {
+                    Text("Limit Reached. Wait $currentCountdown min", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
                 } else {
                     Text("Publish Post", fontFamily = appFont, fontWeight = FontWeight.Bold, color = Color.White)
                 }
