@@ -37,7 +37,7 @@ import com.subha.lofo.presentation.auth.ProfileSetupScreen
 import com.subha.lofo.presentation.create_post.CreatePostScreen
 import com.subha.lofo.presentation.create_post.CreatePostViewModel
 import com.subha.lofo.presentation.feed.HomeScreen
-import com.subha.lofo.presentation.notifications.NotificationsViewModel // NEW: Imported the ViewModel
+import com.subha.lofo.presentation.notifications.NotificationsViewModel
 import com.subha.lofo.presentation.post_details.PostDetailsScreen
 import com.subha.lofo.presentation.post_details.PostDetailsViewModel
 import com.subha.lofo.presentation.profile.ProfileScreen
@@ -58,11 +58,8 @@ class MainActivity : ComponentActivity() {
                 ) {
                     val navController = rememberNavController()
 
-                    // FIX: These are our MASTER ViewModel instances.
-                    // They are scoped to the NavHost, meaning they pre-fetch data once
-                    // and hold onto it as long as the app is open!
                     val authViewModel: AuthViewModel = viewModel()
-                    val masterNotificationsViewModel: NotificationsViewModel = viewModel() // NEW: Hoisted Master Notifications ViewModel
+                    val masterNotificationsViewModel: NotificationsViewModel = viewModel()
 
                     SharedTransitionLayout {
                         val sharedTransitionScope = this
@@ -146,7 +143,7 @@ class MainActivity : ComponentActivity() {
                                 HomeScreen(
                                     sharedTransitionScope = sharedTransitionScope,
                                     animatedVisibilityScope = animatedVisibilityScope,
-                                    notificationsViewModel = masterNotificationsViewModel, // FIX: Pass the master ViewModel here!
+                                    notificationsViewModel = masterNotificationsViewModel,
                                     onNavigateToCreatePost = { navController.navigate("create_post") },
                                     onPostClick = { postId -> navController.navigate("post_details/$postId") },
                                     onNavigateToProfile = { navController.navigate("profile") },
@@ -155,16 +152,18 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable(route = "create_post") {
-                                val viewModel: CreatePostViewModel = viewModel() // Local view model is fine here
+                                val viewModel: CreatePostViewModel = viewModel()
                                 CreatePostScreen(
                                     viewModel = viewModel,
-                                    onNavigateBack = { navController.navigate("home") { popUpTo("create_post") { inclusive = true } } }
+                                    // FIX: We now use popBackStack to simply slide the screen away
+                                    // without destroying and recreating the Home feed.
+                                    onNavigateBack = { navController.popBackStack() }
                                 )
                             }
 
                             composable(route = "post_details/{postId}") { backStackEntry ->
                                 val postId = backStackEntry.arguments?.getString("postId") ?: ""
-                                val postDetailsViewModel: PostDetailsViewModel = viewModel() // Local view model is fine here
+                                val postDetailsViewModel: PostDetailsViewModel = viewModel()
                                 val animatedVisibilityScope = this
 
                                 PostDetailsScreen(
@@ -189,7 +188,6 @@ class MainActivity : ComponentActivity() {
                             }
 
                             composable(route = "notifications") {
-                                // FIX: Now using the Master Notifications ViewModel passed down from the top!
                                 com.subha.lofo.presentation.notifications.NotificationsScreen(
                                     viewModel = masterNotificationsViewModel,
                                     onBackClick = { navController.popBackStack() },
