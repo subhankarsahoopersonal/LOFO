@@ -1,5 +1,6 @@
 package com.subha.lofo.presentation.post_details
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -154,6 +155,11 @@ fun PostDetailsScreen(
 
     val bottomBarHeightPx = remember { mutableStateOf(0f) }
     val bottomBarOffsetHeightPx = remember { mutableStateOf(0f) }
+
+    // NEW: Intercept system back button / swipe gestures
+    BackHandler {
+        onBackClick()
+    }
 
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
@@ -444,14 +450,13 @@ fun PostDetailsScreen(
                             }
                         )
                     },
-                contentAlignment = Alignment.Center // FIX: This centers the image!
+                contentAlignment = Alignment.Center
             ) {
                 AsyncImage(
                     model = selectedImageUrl,
                     contentDescription = "Full Image Preview",
                     modifier = Modifier
                         .fillMaxWidth()
-                        // FIX: Removed padding and X button for a clean, edge-to-edge experience
                         .offset { IntOffset(0, offsetY.value.roundToInt()) },
                     contentScale = ContentScale.Fit
                 )
