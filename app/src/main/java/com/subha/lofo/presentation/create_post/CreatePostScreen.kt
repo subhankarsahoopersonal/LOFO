@@ -1,7 +1,7 @@
 package com.subha.lofo.presentation.create_post
 
 import android.net.Uri
-import androidx.activity.compose.BackHandler // NEW: Added BackHandler import
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -108,11 +108,12 @@ fun CreatePostScreen(
         }
     }
 
+    // FIX: Corrected color mappings to match the Home Screen perfectly!
     fun getCategoryColors(category: String): Pair<Color, Color> {
         return when (category) {
-            "Academic" -> TagBlueBg to TagBlueText
-            "Lost & Found" -> TagPurpleBg to TagPurpleText
-            else -> TagGreenBg to TagGreenText
+            "Academic" -> TagPurpleBg to TagPurpleText
+            "Lost & Found" -> TagGreenBg to TagGreenText
+            else -> TagBlueBg to TagBlueText // General
         }
     }
 
@@ -132,8 +133,6 @@ fun CreatePostScreen(
         }
     }
 
-    // NEW: Intercept the system back button/swipe so it triggers the refresh logic!
-    // We disable it while uploading so they can't interrupt the network call.
     BackHandler(enabled = !isUploading) {
         onNavigateBack()
     }
@@ -268,7 +267,6 @@ fun CreatePostScreen(
                 }
             }
 
-            // The button reacts dynamically to the live seconds countdown
             Button(
                 onClick = {
                     if (title.isNotBlank() && description.isNotBlank()) {
