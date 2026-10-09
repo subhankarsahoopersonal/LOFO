@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -177,7 +179,7 @@ fun HomeScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val savedPostIds by viewModel.savedPostIds.collectAsState()
 
-    val hasUnreadNotifications by notificationsViewModel.hasUnread.collectAsState()
+    val unreadCount by notificationsViewModel.unreadCount.collectAsState()
 
     val haptics = LocalHapticFeedback.current
 
@@ -186,11 +188,7 @@ fun HomeScreen(
     LaunchedEffect(pullToRefreshState.isRefreshing) {
         if (pullToRefreshState.isRefreshing) {
             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-
-            // 1. Fetch new posts for the feed
             viewModel.fetchPosts()
-
-            // 2. Silently fetch new notifications to update the blue dot!
             notificationsViewModel.fetchNotifications(isInitialLoad = false)
         }
     }
@@ -284,7 +282,7 @@ fun HomeScreen(
                         TopHeader(
                             onNavigateToProfile = onNavigateToProfile,
                             onNavigateToNotifications = onNavigateToNotifications,
-                            hasUnreadNotifications = hasUnreadNotifications
+                            unreadCount = unreadCount
                         )
                         SearchBarSection(searchQuery = searchQuery, onSearchQueryChange = handleSearchQuery)
                         CategoryChips(selectedCategory = selectedCategory, onCategorySelect = handleCategorySelect)
@@ -316,7 +314,7 @@ fun HomeScreen(
                         contentType = { "PostItem" }
                     ) { post ->
                         PostItem(
-                            modifier = Modifier.animateItem(), // FIX 1: SAAS Glide Animation!
+                            modifier = Modifier.animateItem(),
                             sharedTransitionScope = sharedTransitionScope,
                             animatedVisibilityScope = animatedVisibilityScope,
                             post = post,
@@ -342,11 +340,12 @@ fun HomeScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TopHeader(
     onNavigateToProfile: () -> Unit,
     onNavigateToNotifications: () -> Unit,
-    hasUnreadNotifications: Boolean
+    unreadCount: Int
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
@@ -373,18 +372,43 @@ fun TopHeader(
             )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .clickable { onNavigateToNotifications() }
-                    .padding(4.dp)
-            ){
-                Icon(Icons.Outlined.Notifications, contentDescription = "Alerts", tint = TextDark)
-                if (hasUnreadNotifications) {
-                    Box(modifier = Modifier.size(8.dp).background(PrimaryBlue, CircleShape).align(Alignment.TopEnd))
+
+            IconButton(onClick = onNavigateToNotifications) {
+                Box {
+                    Icon(
+                        imageVector = Icons.Outlined.Notifications,
+                        contentDescription = "Alerts",
+                        tint = TextDark
+                    )
+
+                    if (unreadCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .offset(x = 4.dp, y = (-2).dp)
+                                .requiredSize(18.dp) // FIX: Forces a mathematically perfect square, ignoring text height!
+                                .background(Color.Red, CircleShape)
+                                .border(1.5.dp, AppBeige, CircleShape) // NEW: Creates a clean "cutout" gap over the bell!
+                                .clip(CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = if (unreadCount > 9) "9+" else unreadCount.toString(),
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)
+                                )
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(modifier = Modifier.width(16.dp))
+
+            Spacer(modifier = Modifier.width(4.dp))
+
             IconButton(onClick = onNavigateToProfile) {
                 Icon(Icons.Outlined.PersonOutline, contentDescription = "Profile", tint = TextDark)
             }
@@ -476,7 +500,7 @@ fun Chip(text: String, icon: ImageVector?, isSelected: Boolean, onClick: () -> U
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalSharedTransitionApi::class)
 @Composable
 fun PostItem(
-    modifier: Modifier = Modifier, // FIX 2: Added modifier parameter
+    modifier: Modifier = Modifier,
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     appFont: FontFamily? = MaterialTheme.typography.bodyLarge.fontFamily,
@@ -496,14 +520,15 @@ fun PostItem(
     val coroutineScope = rememberCoroutineScope()
 
     with(sharedTransitionScope) {
-        Column(modifier = modifier.fillMaxWidth()) { // FIX 3: Apply modifier to parent!
+        Column(modifier = modifier.fillMaxWidth()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .sharedBounds(
                         sharedContentState = rememberSharedContentState(key = "post_${post.id}"),
                         animatedVisibilityScope = animatedVisibilityScope,
-                        boundsTransform = { _, _ -> tween(300) }
+                        boundsTransform = { _, _ -> tween(300) },
+                        resizeMode = SharedTransitionScope.ResizeMode.ScaleToBounds()
                     )
                     .background(AppBeige)
                     .clickable { onPostClick(post.id) }
@@ -512,7 +537,6 @@ fun PostItem(
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Surface(modifier = Modifier.size(44.dp), shape = CircleShape, color = Color.LightGray) {
                         if (post.avatarUrl != null) {
-                            // FIX 4: Optimized Coil image to stop scroll lag!
                             coil.compose.AsyncImage(
                                 model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
                                     .data(post.avatarUrl)

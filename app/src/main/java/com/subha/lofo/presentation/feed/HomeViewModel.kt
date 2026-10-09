@@ -53,8 +53,9 @@ class HomeViewModel : ViewModel() {
     private val _searchQuery = MutableStateFlow("")
     val searchQuery: StateFlow<String> = _searchQuery.asStateFlow()
 
-    private val _hasUnreadNotifications = MutableStateFlow(false)
-    val hasUnreadNotifications: StateFlow<Boolean> = _hasUnreadNotifications.asStateFlow()
+    // FIX: Changed from Boolean to Int to hold the exact count!
+    private val _unreadNotificationsCount = MutableStateFlow(0)
+    val unreadNotificationsCount: StateFlow<Int> = _unreadNotificationsCount.asStateFlow()
 
     private val _savedPostIds = MutableStateFlow<Set<String>>(emptySet())
     val savedPostIds: StateFlow<Set<String>> = _savedPostIds.asStateFlow()
@@ -62,8 +63,6 @@ class HomeViewModel : ViewModel() {
     private val likeJobs = mutableMapOf<String, Job>()
 
     init {
-        // FIX: Force ViewModel to wait for auth before fetching posts
-        // to guarantee currentUserId is never null when mapping likes!
         viewModelScope.launch {
             try {
                 SupabaseClient.client.auth.awaitInitialization()
@@ -94,13 +93,13 @@ class HomeViewModel : ViewModel() {
                             eq("user_id", userId)
                             eq("is_unread", true)
                         }
-                        limit(1)
                     }
                     .decodeList<UnreadCheck>()
 
-                _hasUnreadNotifications.value = unreadList.isNotEmpty()
+                // FIX: Store the exact count!
+                _unreadNotificationsCount.value = unreadList.size
             } catch (e: Exception) {
-                _hasUnreadNotifications.value = false
+                _unreadNotificationsCount.value = 0
             }
         }
     }
@@ -108,8 +107,6 @@ class HomeViewModel : ViewModel() {
     fun fetchPosts() {
         viewModelScope.launch {
             _isLoading.value = true
-
-            // Refresh the User ID just in case they logged out/in
             _currentUserId.value = SupabaseClient.client.auth.currentUserOrNull()?.id
 
             checkUnreadNotifications()

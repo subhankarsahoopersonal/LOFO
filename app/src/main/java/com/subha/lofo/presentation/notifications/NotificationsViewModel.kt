@@ -36,9 +36,9 @@ class NotificationsViewModel : ViewModel() {
     private val _isLoading = MutableStateFlow(true)
     val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
 
-    // NEW: Single Source of Truth for the blue dot!
-    private val _hasUnread = MutableStateFlow(false)
-    val hasUnread: StateFlow<Boolean> = _hasUnread.asStateFlow()
+    // FIX: Changed from Boolean to Int!
+    private val _unreadCount = MutableStateFlow(0)
+    val unreadCount: StateFlow<Int> = _unreadCount.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -125,8 +125,8 @@ class NotificationsViewModel : ViewModel() {
 
                 _groupedNotifications.value = groupNotificationsByDate(uiItems)
 
-                // NEW: Update the blue dot state whenever we fetch!
-                _hasUnread.value = uiItems.any { it.isUnread }
+                // FIX: Count the exact number of unread items
+                _unreadCount.value = uiItems.count { it.isUnread }
 
             } catch (e: Exception) {
                 e.printStackTrace()
@@ -147,8 +147,8 @@ class NotificationsViewModel : ViewModel() {
                 }
                 _groupedNotifications.value = currentGroups
 
-                // NEW: Instantly update the blue dot state when an item is tapped!
-                _hasUnread.value = currentGroups.values.flatten().any { it.isUnread }
+                // FIX: Instantly recalculate the count
+                _unreadCount.value = currentGroups.values.flatten().count { it.isUnread }
 
                 SupabaseClient.client.from("notifications")
                     .update({ set("is_unread", false) }) {
