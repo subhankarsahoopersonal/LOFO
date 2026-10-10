@@ -23,19 +23,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -76,6 +80,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -83,6 +88,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -93,6 +101,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
@@ -109,6 +118,7 @@ import coil.compose.AsyncImage
 import com.subha.lofo.core.utils.toRelativeTime
 import com.subha.lofo.domain.model.Comment
 import com.subha.lofo.domain.model.Post
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -121,7 +131,6 @@ val SearchBg = Color(0xFFFFFFFF)
 val DividerColor = Color(0xFFE5DCD0)
 val TagPurpleBg = Color(0xFFE9E4FE)
 val TagPurpleText = Color(0xFF7A59E3)
-// FIX: Imported missing colors for the chips!
 val TagGreenBg = Color(0xFFDFF5E8)
 val TagGreenText = Color(0xFF2EA667)
 val TagBlueBg = Color(0xFFDFEAFF)
@@ -148,10 +157,13 @@ fun PostDetailsScreen(
     val sendOffsetX = remember { Animatable(0f) }
     val sendAlpha = remember { Animatable(1f) }
     val coroutineScope = rememberCoroutineScope()
+    val focusManager = LocalFocusManager.current
+
+    val commentFocusRequester = remember { FocusRequester() }
+    val listState = rememberLazyListState()
 
     val post by viewModel.post.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-
     val isCommentsLoading by viewModel.isCommentsLoading.collectAsState()
     val comments by viewModel.comments.collectAsState()
     val currentUserId by viewModel.currentUserId.collectAsState()
@@ -161,8 +173,30 @@ fun PostDetailsScreen(
     val bottomBarHeightPx = remember { mutableStateOf(0f) }
     val bottomBarOffsetHeightPx = remember { mutableStateOf(0f) }
 
+    // FIX: Track if the user explicitly clicked send
+    var isAddingComment by remember { mutableStateOf(false) }
+    var previousCommentCount by remember { mutableIntStateOf(comments.size) }
+
     BackHandler {
         onBackClick()
+    }
+
+    LaunchedEffect(comments.size) {
+        // FIX: Only scroll if the user actively added a comment!
+        // This prevents the screen from scrolling down on initial load.
+        if (isAddingComment && comments.size > previousCommentCount && comments.isNotEmpty()) {
+            delay(100)
+            val targetIndex = if (isNewestFirst) {
+                2
+            } else {
+                comments.size + 1
+            }
+            coroutineScope.launch {
+                listState.animateScrollToItem(targetIndex)
+            }
+            isAddingComment = false // Reset the flag
+        }
+        previousCommentCount = comments.size
     }
 
     val nestedScrollConnection = remember {
@@ -181,7 +215,9 @@ fun PostDetailsScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(nestedScrollConnection),
+        modifier = Modifier
+            .nestedScroll(nestedScrollConnection)
+            .windowInsetsPadding(WindowInsets.ime),
         containerColor = AppBeige,
         topBar = {
             TopAppBar(
@@ -305,7 +341,17 @@ fun PostDetailsScreen(
                                 fontFamily = appFont,
                                 fontSize = 16.sp
                             ),
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .focusRequester(commentFocusRequester)
+                                .onFocusChanged { focusState ->
+                                    if (focusState.isFocused) {
+                                        coroutineScope.launch {
+                                            delay(300)
+                                            listState.animateScrollToItem(1)
+                                        }
+                                    }
+                                },
                             singleLine = true
                         )
                     }
@@ -323,9 +369,13 @@ fun PostDetailsScreen(
                                         launch { sendAlpha.animateTo(0f, tween(300)) }
                                         sendOffsetX.animateTo(50f, tween(300))
 
+                                        // FIX: Set the flag so the UI knows the user intentionally posted!
+                                        isAddingComment = true
                                         viewModel.addComment(postId = postId, content = textToSend)
+
                                         commentText = ""
                                         showEmojiPicker = false
+                                        focusManager.clearFocus()
 
                                         sendOffsetX.snapTo(-50f)
 
@@ -359,11 +409,12 @@ fun PostDetailsScreen(
             }
         } else if (post != null) {
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = paddingValues.calculateTopPadding(), bottom = 24.dp),
             ) {
-                item {
+                item(key = "post_content") {
                     PostContentSection(
                         sharedTransitionScope = sharedTransitionScope,
                         animatedVisibilityScope = animatedVisibilityScope,
@@ -377,7 +428,7 @@ fun PostDetailsScreen(
                         onImageClick = { clickedUrl -> selectedImageUrl = clickedUrl }
                     )
                 }
-                item {
+                item(key = "comments_header") {
                     CommentsHeader(
                         commentsCount = if (isCommentsLoading) post!!.comments.size else comments.size,
                         isNewestFirst = isNewestFirst,
@@ -387,11 +438,11 @@ fun PostDetailsScreen(
                 }
 
                 if (isCommentsLoading) {
-                    items(3) {
+                    items(3, key = { "skeleton_$it" }) {
                         CommentSkeleton()
                     }
                 } else if (comments.isEmpty()) {
-                    item {
+                    item(key = "empty_state") {
                         Text(
                             text = "No comments yet. Be the first!",
                             color = Color.Gray,
@@ -408,7 +459,7 @@ fun PostDetailsScreen(
                     }
                 }
 
-                item {
+                item(key = "bottom_spacer") {
                     Spacer(modifier = Modifier.height(80.dp))
                 }
             }
@@ -563,7 +614,6 @@ fun PostContentSection(
     val saveScale = remember { Animatable(1f) }
     val coroutineScope = rememberCoroutineScope()
 
-    // FIX: Created dynamic color mappings matching the Home Screen!
     val tagBg = when (post.category) {
         "Academic", "Academic Help" -> TagPurpleBg
         "Lost & Found" -> TagGreenBg
@@ -627,7 +677,6 @@ fun PostContentSection(
                     Text("$regNumber • $postTime", color = TextGray, fontFamily = appFont, fontSize = 14.sp)
                 }
 
-                // FIX: Use the dynamically assigned tag colors here!
                 Box(
                     modifier = Modifier
                         .background(tagBg, RoundedCornerShape(16.dp))
