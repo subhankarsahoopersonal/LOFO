@@ -54,13 +54,15 @@ import androidx.compose.ui.unit.sp
 import com.subha.lofo.presentation.theme.PlusJakartaSans
 import kotlinx.coroutines.delay
 
-// The color variables were removed from here because they are
-// already declared in EmailScreen.kt and shared across the auth package.
 
 @Composable
-fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onVerifyClick: (String) -> Unit) {
+fun OtpScreen(
+    email: String = "you@university.edu",
+    isLoading: Boolean = false, // FIX: Hoisted loading state so your ViewModel controls it!
+    onBackClick: () -> Unit,
+    onVerifyClick: (String) -> Unit
+) {
     var otpCode by remember { mutableStateOf("") }
-    var isLoading by remember { mutableStateOf(false) }
     var timeLeft by remember { mutableIntStateOf(60) }
 
     val focusRequester = remember { FocusRequester() }
@@ -76,7 +78,7 @@ fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onV
 
     // Auto-focus the OTP field when the screen opens
     LaunchedEffect(Unit) {
-        delay(300) // Slight delay to ensure smooth transition before popping keyboard
+        delay(300)
         focusRequester.requestFocus()
     }
 
@@ -133,6 +135,7 @@ fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onV
             BasicTextField(
                 value = otpCode,
                 onValueChange = { if (it.length <= 6) otpCode = it.filter { char -> char.isDigit() } },
+                enabled = !isLoading, // FIX: Prevent typing while the API is verifying
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.NumberPassword,
                     imeAction = ImeAction.Done
@@ -141,8 +144,7 @@ fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onV
                     onDone = {
                         if (otpCode.length == 6 && !isLoading) {
                             focusManager.clearFocus()
-                            isLoading = true
-                            onVerifyClick(otpCode)
+                            onVerifyClick(otpCode) // Delegated to ViewModel
                         }
                     }
                 ),
@@ -154,8 +156,8 @@ fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onV
                                 index >= otpCode.length -> ""
                                 else -> otpCode[index].toString()
                             }
-                            // Highlight the active box
-                            val isFocusedBox = index == otpCode.length
+
+                            val isFocusedBox = index == otpCode.length && !isLoading
 
                             Box(
                                 modifier = Modifier
@@ -195,12 +197,10 @@ fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onV
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Robust Button State
             Button(
                 onClick = {
                     focusManager.clearFocus()
-                    isLoading = true
-                    onVerifyClick(otpCode)
+                    onVerifyClick(otpCode) // Delegated to ViewModel
                 },
                 enabled = otpCode.length == 6 && !isLoading,
                 modifier = Modifier.fillMaxWidth().height(56.dp),
@@ -236,7 +236,7 @@ fun OtpScreen(email: String = "you@university.edu", onBackClick: () -> Unit, onV
                         timeLeft = 60
                         otpCode = ""
                         focusRequester.requestFocus()
-                        // Trigger Supabase RPC resend here
+                        // Trigger Supabase RPC resend here via ViewModel
                     }
                     .padding(8.dp),
                 textAlign = TextAlign.Center
