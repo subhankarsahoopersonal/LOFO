@@ -6,12 +6,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 object PostRepository {
-    // This holds your posts in memory while the app is open
     private val _cachedPosts = MutableStateFlow<List<Post>>(emptyList())
     val cachedPosts: StateFlow<List<Post>> = _cachedPosts.asStateFlow()
 
-    // NEW: Cache for saved post IDs to prevent the "unsaved flash"
-    private var _savedPostIds: Set<String> = emptySet()
+    // FIX: Converted to a MutableStateFlow so screens can actively listen to changes!
+    private val _savedPostIds = MutableStateFlow<Set<String>>(emptySet())
+    val savedPostIdsFlow: StateFlow<Set<String>> = _savedPostIds.asStateFlow()
 
     fun updatePosts(posts: List<Post>) {
         _cachedPosts.value = posts
@@ -21,16 +21,17 @@ object PostRepository {
         return _cachedPosts.value.find { it.id == postId }
     }
 
-    // NEW: Update and read saved post IDs instantly across screens
+    // FIX: Update the flow value
     fun updateSavedPosts(savedIds: Set<String>) {
-        _savedPostIds = savedIds
+        _savedPostIds.value = savedIds
     }
 
+    // Still available for synchronous checks
     fun getSavedPosts(): Set<String> {
-        return _savedPostIds
+        return _savedPostIds.value
     }
 
     fun isPostSaved(postId: String): Boolean {
-        return _savedPostIds.contains(postId)
+        return _savedPostIds.value.contains(postId)
     }
 }

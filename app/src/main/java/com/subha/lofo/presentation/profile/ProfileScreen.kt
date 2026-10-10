@@ -82,6 +82,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.subha.lofo.R
+import com.subha.lofo.data.repository.PostRepository // Added repository import
 import com.subha.lofo.domain.model.Post
 import com.subha.lofo.presentation.auth.AuthViewModel
 import com.subha.lofo.presentation.auth.UserStats
@@ -189,7 +190,7 @@ fun ProfileScreen(
                 fontFamily = appFont
             )
             Text(
-                text = if (profile != null) "${profile?.department ?: "No Department"} • ${profile?.semester ?: "No Semester"}" else "",
+                text = if (profile != null) "${profile?.department ?: "No Department"}\n${profile?.semester ?: "No Semester"}" else "",
                 fontSize = 14.sp,
                 color = TextGray,
                 fontFamily = appFont
@@ -246,7 +247,6 @@ fun ProfileAvatar(avatarUrl: String?, onCameraClick: () -> Unit) {
                 }
             }
         }
-        // FIX: Scaled down camera badge, thinner border, better offset
         Surface(
             modifier = Modifier.size(32.dp).offset(x = (-4).dp, y = (-4).dp).clickable { onCameraClick() },
             shape = CircleShape,
@@ -268,7 +268,6 @@ fun UserStatsCard(appFont: FontFamily?, stats: UserStats) {
         ) {
             StatItem(targetCount = stats.posts, label = "Posts", appFont = appFont)
 
-            // FIX: Real vertical dividers instead of broken dot artifacts
             Box(modifier = Modifier.height(32.dp).width(1.dp).background(DividerColor))
 
             StatItem(targetCount = stats.likes, label = "Likes", appFont = appFont)
@@ -335,7 +334,6 @@ fun ProfileMenuOption(icon: ImageVector, title: String, appFont: FontFamily?, is
             Text(text = title, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = contentColor, fontFamily = appFont)
             Spacer(modifier = Modifier.weight(1f))
 
-            // FIX: Hide the trailing arrow for destructive actions (like Log Out)
             if (!isDestructive) {
                 Icon(imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Navigate", tint = TextGray.copy(alpha = 0.5f))
             }
@@ -352,15 +350,24 @@ fun SavedFoundBottomSheet(
     onPostClick: (String) -> Unit
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val savedPosts by viewModel.savedPosts.collectAsState()
+
+    // FIX: Actively listen to the central PostRepository instead of the static ViewModel state
+    val liveSavedPostIds by PostRepository.savedPostIdsFlow.collectAsState()
+    val allCachedPosts by PostRepository.cachedPosts.collectAsState()
+
+    // Cross-reference live IDs with cached data to construct the instant UI
+    val liveSavedPosts = remember(liveSavedPostIds, allCachedPosts) {
+        allCachedPosts.filter { post -> liveSavedPostIds.contains(post.id) }
+    }
+
     var selectedCategory by remember { mutableStateOf("All") }
 
     val categories = listOf("All", "Academic", "Lost & Found", "General")
 
     val filteredPosts = if (selectedCategory == "All") {
-        savedPosts
+        liveSavedPosts
     } else {
-        savedPosts.filter { it.category == selectedCategory }
+        liveSavedPosts.filter { it.category == selectedCategory }
     }
 
     ModalBottomSheet(
@@ -421,6 +428,7 @@ fun SavedFoundBottomSheet(
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { dismissValue ->
                                 if (dismissValue == SwipeToDismissBoxValue.EndToStart) {
+                                    // Use ViewModel for API un-save, Repository updates instantly locally
                                     viewModel.unsavePost(post.id)
                                     true
                                 } else {
